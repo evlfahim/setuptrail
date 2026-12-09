@@ -74,6 +74,7 @@ export {
 } from './replay.js';
 export type {
   CommandResult,
+  CommandPhase,
   StepStatus,
   SkipReason,
   StepResult,

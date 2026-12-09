@@ -26,6 +26,8 @@ const MAX_BUFFERED_OUTPUT_CHARS = 1_000_000;
 export interface CommandResult {
   /** The command line exactly as it was run. */
   readonly command: string;
+  /** Whether this was a setup command or a verification hook. */
+  readonly phase: CommandPhase;
   /** Process exit code (null when killed or unspawnable). */
   readonly exitCode: number | null;
   /** Wall-clock duration in milliseconds. */
@@ -47,6 +49,9 @@ export type StepStatus =
   | 'skipped'
   | 'dry-run';
 
+/** Which phase of a step a command belongs to. */
+export type CommandPhase = 'command' | 'verify';
+
 /** Why a step did not run. */
 export type SkipReason =
   /** Not selected by --from / --only. */
@@ -62,6 +67,8 @@ export interface StepResult {
   readonly skipReason?: SkipReason;
   /** Commands that were executed (empty for filtered/dry-run steps). */
   readonly commands: CommandResult[];
+  /** Verification commands that were executed (empty when none defined). */
+  readonly verifyCommands: CommandResult[];
   /** Commands that *would* run (populated for dry-run steps). */
   readonly plannedCommands: string[];
   /** Wall-clock duration of the step in milliseconds. */
@@ -357,24 +364,16 @@ async function runStep(
     step.timeout !== undefined ? stepStart + step.timeout * 1000 : null;
 
   const commands: CommandResult[] = [];
-  for (const command of step.commands) {
-    const remainingMs =
-      deadline === null ? null : Math.max(0, deadline - Date.now());
-    if (deadline !== null && remainingMs === 0) {
-      commands.push({
-        command,
-        exitCode: null,
-        durationMs: 0,
-        stdoutTail: '',
-        stderrTail: '',
-        failed: true,
-        timedOut: true,
-      });
-      break;
-    }
+  const verifyCommands: CommandResult[] = [];
 
+  /** Run one command line, record it, and return the typed result. */
+  const execute = async (
+    command: string,
+    phase: CommandPhase,
+  ): Promise<CommandResult> => {
     const raw = await runCommand(command, options.repoDir, {
-      timeoutMs: remainingMs,
+      timeoutMs:
+        deadline === null ? null : Math.max(0, deadline - Date.now()),
       env: options.env,
       shell: options.shell,
       onOutput: (stream, chunk) => {
@@ -384,6 +383,7 @@ async function runStep(
 
     const result: CommandResult = {
       command,
+      phase,
       exitCode: raw.exitCode,
       durationMs: raw.durationMs,
       stdoutTail: tailOutput(raw.stdout),
@@ -391,7 +391,6 @@ async function runStep(
       failed: raw.exitCode !== 0 || raw.timedOut,
       timedOut: raw.timedOut,
     };
-    commands.push(result);
 
     if (options.record !== false) {
       const entry: TrailEntry = {
@@ -407,25 +406,74 @@ async function runStep(
         failed: result.failed,
         stepId: step.id,
         tags: step.tags,
+        phase,
       };
       await appendTrailEntry({ repoDir: options.repoDir, entry });
     }
 
+    return result;
+  };
+
+  // Phase 1: setup commands, fail-fast within the step.
+  for (const command of step.commands) {
+    if (deadline !== null && Date.now() >= deadline) {
+      commands.push({
+        command,
+        phase: 'command',
+        exitCode: null,
+        durationMs: 0,
+        stdoutTail: '',
+        stderrTail: '',
+        failed: true,
+        timedOut: true,
+      });
+      break;
+    }
+    const result = await execute(command, 'command');
+    commands.push(result);
     if (result.failed) break;
   }
 
-  const failedCommand = commands.find((c) => c.failed);
+  // Phase 2: verification hooks. Only reached when every setup command
+  // succeeded; a step is green only if every verify command exits 0.
+  const commandsOk = commands.every((c) => !c.failed);
+  if (commandsOk && step.verify.length > 0) {
+    for (const command of step.verify) {
+      if (deadline !== null && Date.now() >= deadline) {
+        verifyCommands.push({
+          command,
+          phase: 'verify',
+          exitCode: null,
+          durationMs: 0,
+          stdoutTail: '',
+          stderrTail: '',
+          failed: true,
+          timedOut: true,
+        });
+        break;
+      }
+      const result = await execute(command, 'verify');
+      verifyCommands.push(result);
+      if (result.failed) break;
+    }
+  }
+
+  const failedCommand =
+    commands.find((c) => c.failed) ?? verifyCommands.find((c) => c.failed);
   const status: StepStatus = failedCommand ? 'failed' : 'passed';
   const error = failedCommand
     ? failedCommand.timedOut
       ? `step timed out running: ${failedCommand.command}`
-      : `command exited with code ${failedCommand.exitCode}: ${failedCommand.command}`
+      : failedCommand.phase === 'verify'
+        ? `verification failed (exit code ${failedCommand.exitCode}): ${failedCommand.command}`
+        : `command exited with code ${failedCommand.exitCode}: ${failedCommand.command}`
     : undefined;
 
   return {
     stepId: step.id,
     status,
     commands,
+    verifyCommands,
     plannedCommands: [],
     durationMs: Date.now() - stepStart,
     ...(error !== undefined ? { error } : {}),
@@ -460,6 +508,7 @@ export async function replay(options: ReplayOptions): Promise<ReplayResult> {
           status: 'skipped',
           skipReason: 'fail-fast',
           commands: [],
+          verifyCommands: [],
           plannedCommands: [],
           durationMs: 0,
         }
@@ -468,6 +517,7 @@ export async function replay(options: ReplayOptions): Promise<ReplayResult> {
           status: 'skipped',
           skipReason: 'filtered',
           commands: [],
+          verifyCommands: [],
           plannedCommands: [],
           durationMs: 0,
         },
@@ -484,6 +534,7 @@ export async function replay(options: ReplayOptions): Promise<ReplayResult> {
         stepId: step.id,
         status: 'dry-run',
         commands: [],
+        verifyCommands: [],
         plannedCommands: [...step.commands],
         durationMs: 0,
       };

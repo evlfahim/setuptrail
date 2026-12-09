@@ -60,6 +60,11 @@ export interface TrailEntry {
   readonly stepId?: string;
   /** Optional runbook tags copied onto the entry. */
   readonly tags?: string[];
+  /**
+   * Which phase of the step this entry belongs to: a setup command or a
+   * verification hook. Optional so older trail logs stay readable.
+   */
+  readonly phase?: 'command' | 'verify';
 }
 
 /** Options accepted by {@link appendTrailEntry}. */
