@@ -6,7 +6,7 @@
  * event emission and trail-log recording.
  */
 
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -31,7 +31,7 @@ steps:
   - id: install
     description: install dependencies
     commands:
-      - node -e "require('fs').writeFileSync('side-effect.txt', 'installed')"
+      - node -e "console.log('installing'); require('fs').writeFileSync('side-effect.txt', 'installed')"
     tags: [setup]
   - id: env
     commands:
@@ -133,11 +133,13 @@ describe('replay: ordered execution and fail-fast', () => {
     expect(byId.seed.skipReason).toBe('fail-fast');
     expect(byId.serve.status).toBe('skipped');
 
-    // The failing step ran its first command but stopped before the second.
-    expect(byId.build.commands).toHaveLength(1);
-    expect(byId.build.commands[0].exitCode).toBe(3);
-    expect(byId.build.commands[0].failed).toBe(true);
-    expect(byId.build.error).toContain('exit code 3');
+    // The failing step ran its first command (which succeeded) and stopped
+    // after the second one failed.
+    expect(byId.build.commands).toHaveLength(2);
+    expect(byId.build.commands[0].exitCode).toBe(0);
+    expect(byId.build.commands[1].exitCode).toBe(3);
+    expect(byId.build.commands[1].failed).toBe(true);
+    expect(byId.build.error).toContain('exited with code 3');
 
     // Steps after the failure never touched the filesystem.
     const effects = await sideEffect();
@@ -156,8 +158,9 @@ describe('replay: ordered execution and fail-fast', () => {
       'install',
       'env',
       'build',
+      'build',
     ]);
-    const buildEntry = entries[2];
+    const buildEntry = entries[3];
     expect(buildEntry.failed).toBe(true);
     expect(buildEntry.exitCode).toBe(3);
     expect(buildEntry.cwd).toBe(repoDir);
