@@ -111,6 +111,43 @@ const entries = await readTrailEntries('/repo');     // [] when no log yet
 Malformed lines raise `TrailLogError` (`code: 'PARSE_ERROR'`) with the
 1-based `lineNumber` so corruption is easy to locate.
 
+## Environment fingerprinting
+
+`packages/core/src/fingerprint.ts` snapshots the build environment into
+`<repo>/.setuptrail/env.json` — the baseline that drift detection diffs
+against later:
+
+```ts
+import { fingerprint, readFingerprint } from '@setuptrail/core';
+
+const snapshot = await fingerprint({
+  repoDir: '/path/to/repo',
+  binaries: ['node', 'git'],   // required binaries from the runbook
+});
+// snapshot: node/pm versions, lockfile sha256, git SHA + dirty flag,
+// OS/arch, per-binary presence/version, listening TCP ports.
+
+const baseline = await readFingerprint('/path/to/repo'); // null when absent
+```
+
+The snapshot records:
+
+- `node` — full version + major from the running process
+- `packageManager` — detected from the lockfile (`pnpm-lock.yaml` → pnpm,
+  `yarn.lock` → yarn, ...), falling back to `$npm_execpath`, then npm
+- `lockfile` — name + sha256 of the first known lockfile found
+  (package-lock.json, pnpm-lock.yaml, yarn.lock, Cargo.lock, go.sum, ...)
+- `git` — commit SHA and dirty flag (null/false outside a git repo)
+- `os` — platform, kernel release, CPU architecture
+- `binaries` — each required binary with `present` + `--version` output
+- `listeningPorts` — TCP ports currently listening (Linux reads
+  /proc/net/tcp{,6} directly; elsewhere lsof/netstat are used)
+
+All host interaction goes through an injectable `HostAdapter`
+(`run`, `listeningPorts`, `osInfo`), so tests run against a stubbed host
+without spawning real processes. A real port scan never throws — failures
+yield an empty list rather than breaking fingerprinting.
+
 ## Roadmap
 
 See `SENTRY-PLAN.md` for the full 15-step build plan (trail.yaml schema, capture mode, replay engine, drift detection, scheduling, VS Code extension, docs).

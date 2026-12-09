@@ -39,6 +39,32 @@ export {
 } from './capture.js';
 export type { TrailEntry, AppendTrailEntryOptions } from './capture.js';
 
+export {
+  ENV_FILENAME,
+  LOCKFILE_CANDIDATES,
+  FingerprintError,
+  envPath,
+  fingerprint,
+  writeFingerprint,
+  readFingerprint,
+  detectPackageManager,
+  detectLockfile,
+  detectGit,
+  probeBinaries,
+  scanListeningPorts,
+  parseProcNetTcp,
+  parseLsofListen,
+  parseNetstatListen,
+  defaultHostAdapter,
+} from './fingerprint.js';
+export type {
+  EnvironmentFingerprint,
+  FingerprintOptions,
+  HostAdapter,
+  BinaryStatus,
+  ListeningPort,
+} from './fingerprint.js';
+
 /**
  * Returns a short human-readable banner used by the CLI and extension
  * smoke checks. Kept trivial on purpose: real functionality (schema,
