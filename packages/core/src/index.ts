@@ -65,6 +65,25 @@ export type {
   ListeningPort,
 } from './fingerprint.js';
 
+export {
+  ReplayError,
+  ReplayEmitter,
+  selectStepIds,
+  replay,
+  replayRepo,
+} from './replay.js';
+export type {
+  CommandResult,
+  StepStatus,
+  SkipReason,
+  StepResult,
+  ReplayResult,
+  ReplayOptions,
+  StepStartEvent,
+  StepOutputEvent,
+  StepResultEvent,
+} from './replay.js';
+
 /**
  * Returns a short human-readable banner used by the CLI and extension
  * smoke checks. Kept trivial on purpose: real functionality (schema,
