@@ -34,7 +34,7 @@ Core logic lives in packages/core as a pure library with zero `vscode` imports: 
 
 ## Steps
 - [x] 1. Scaffold the npm-workspaces monorepo (packages/core, packages/cli, packages/vscode) with TypeScript, vitest, eslint and a smoke test; verify with `npm test`.
-- [ ] 2. Define the trail.yaml runbook schema in packages/core with zod (steps, commands, verify, requires, ports, timeout, tags) and write round-trip tests for valid and malformed fixtures; verify with `npm test -- schema`.
+- [x] 2. Define the trail.yaml runbook schema in packages/core with zod (steps, commands, verify, requires, ports, timeout, tags) and write round-trip tests for valid and malformed fixtures; verify with `npm test -- schema`.
 - [ ] 3. Implement the runbook loader/parser that resolves a repo path to an ordered step list and rejects duplicate step ids; verify with `npm test -- loader`.
 - [ ] 4. Implement capture mode: a `trail-record` shell wrapper that appends each command's cwd, exit code, duration and output tail to .setuptrail/trail.jsonl; verify by recording a fixture script and asserting the JSONL contents.
 - [ ] 5. Implement the environment fingerprinter (node/pm versions, lockfile hash, git SHA, OS/arch, required binaries, listening ports) writing .setuptrail/env.json; verify with `npm test -- fingerprint` against a stubbed host.
