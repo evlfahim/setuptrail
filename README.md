@@ -26,6 +26,29 @@ Run the CLI after building:
 node packages/cli/dist/index.js --banner
 ```
 
+## Runbook schema (trail.yaml)
+
+`packages/core` defines the runbook shape with zod (`src/schema.ts`):
+
+```yaml
+version: 1            # optional, defaults to 1
+name: my-project      # optional
+steps:                # ordered, at least one, unique ids (enforced by the loader)
+  - id: install       # required; [a-zA-Z0-9][a-zA-Z0-9._-]*
+    description: Install dependencies   # optional
+    commands:         # required, non-empty shell command lines
+      - npm ci
+    verify:           # optional; step is green only if these exit 0
+      - npm ls --depth=0
+    requires:         # optional
+      binaries: [node]
+      ports: [3000]
+    timeout: 300      # optional, seconds
+    tags: [setup]     # optional
+```
+
+Validate with `parseRunbook(data)` / `safeParseRunbook(data)` exported from `@setuptrail/core`.
+
 ## Roadmap
 
 See `SENTRY-PLAN.md` for the full 15-step build plan (trail.yaml schema, capture mode, replay engine, drift detection, scheduling, VS Code extension, docs).

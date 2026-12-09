@@ -7,6 +7,15 @@
 
 export const CORE_VERSION = '0.1.0';
 
+export {
+  RunbookSchema,
+  StepSchema,
+  RequiresSchema,
+  parseRunbook,
+  safeParseRunbook,
+} from './schema.js';
+export type { Runbook, Step, Requires } from './schema.js';
+
 /**
  * Returns a short human-readable banner used by the CLI and extension
  * smoke checks. Kept trivial on purpose: real functionality (schema,
