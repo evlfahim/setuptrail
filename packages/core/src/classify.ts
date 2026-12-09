@@ -108,7 +108,9 @@ export function extractRequiredVersion(text: string): string | null {
 /** Extract the registry/host a connection failed against. */
 export function extractHost(text: string): string | null {
   const patterns: readonly RegExp[] = [
+    /getaddrinfo\s+ENOTFOUND\s+([^\s]+)/i,
     /getaddrinfo\s+(?:ENOTFOUND\s+)?([^\s]+)/i,
+    /ENOTFOUND\s+([^\s]+)/i,
     /request to\s+https?:\/\/([^\s/]+)/i,
     /fetch failed[^\n]*\n[^\n]*https?:\/\/([^\s/]+)/i,
     /ECONNREFUSED\s+[^\n]*\b([^\s:]+):\d+/i,
