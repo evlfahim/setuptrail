@@ -66,6 +66,24 @@ export type {
 } from './fingerprint.js';
 
 export {
+  BASELINE_FILENAME,
+  DriftError,
+  baselinePath,
+  recordBaseline,
+  readBaseline,
+  detectDrift,
+  diffFingerprints,
+  affectedStepIds,
+} from './drift.js';
+export type {
+  DriftKind,
+  DriftChange,
+  DriftFinding,
+  DriftReport,
+  DetectDriftOptions,
+} from './drift.js';
+
+export {
   ReplayError,
   ReplayEmitter,
   selectStepIds,
