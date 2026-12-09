@@ -84,6 +84,30 @@ export type {
 } from './drift.js';
 
 export {
+  classifyFailure,
+  classifyCommandResult,
+  classifyStepResult,
+  classifyReplayResult,
+  classifyTrailEntry,
+  extractPort,
+  extractMissingBinary,
+  extractRequiredVersion,
+  extractHost,
+  portInUseHint,
+  missingBinaryHint,
+  versionMismatchHint,
+  lockfileChangeHint,
+  networkOfflineHint,
+  timeoutHint,
+} from './classify.js';
+export type {
+  FailureKind,
+  FixHint,
+  ClassifyInput,
+  ClassifiedFailure,
+} from './classify.js';
+
+export {
   ReplayError,
   ReplayEmitter,
   selectStepIds,
