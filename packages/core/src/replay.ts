@@ -17,6 +17,12 @@ import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { loadRunbook } from './loader.js';
 import { appendTrailEntry, tailOutput, type TrailEntry } from './capture.js';
+import {
+  checkCache,
+  computeStepKey,
+  invalidateCacheStep,
+  recordCacheHit,
+} from './cache.js';
 import type { Runbook, Step } from './schema.js';
 
 /** Default cap on buffered output per stream (bytes-ish, in characters). */
@@ -57,7 +63,9 @@ export type SkipReason =
   /** Not selected by --from / --only. */
   | 'filtered'
   /** An earlier step failed; fail-fast stopped the replay. */
-  | 'fail-fast';
+  | 'fail-fast'
+  /** Incremental cache hit: commands + inputs unchanged since last pass. */
+  | 'cached';
 
 /** Outcome of a single step. */
 export interface StepResult {
@@ -115,6 +123,17 @@ export interface ReplayOptions {
   env?: NodeJS.ProcessEnv;
   /** Shell used to run commands (default: /bin/sh via spawn shell). */
   shell?: string;
+  /**
+   * Bypass the incremental cache: every selected step runs, and passing
+   * steps refresh their cache records (default false).
+   */
+  force?: boolean;
+  /**
+   * Skip steps whose command hash + input files are unchanged since they
+   * last passed (default false). Ignored when `force` is true or the replay
+   * is a dry run.
+   */
+  cache?: boolean;
 }
 
 /** Error thrown by the replay engine for unrecoverable problems. */
@@ -545,9 +564,41 @@ export async function replay(options: ReplayOptions): Promise<ReplayResult> {
       continue;
     }
 
+    // Incremental caching: skip steps whose command hash + input files are
+    // unchanged since they last passed. --force bypasses the lookup but
+    // still refreshes records for steps that pass.
+    if (options.cache === true && options.force !== true) {
+      const { decision, key } = await checkCache(options.repoDir, step);
+      if (decision === 'hit') {
+        results[index] = {
+          stepId: step.id,
+          status: 'skipped',
+          skipReason: 'cached',
+          commands: [],
+          verifyCommands: [],
+          plannedCommands: [],
+          durationMs: 0,
+        };
+        options.emitter?.emitStepResult({
+          stepId: step.id,
+          result: results[index],
+        });
+        continue;
+      }
+    }
+
     const result = await runStep(step, options);
     results[index] = result;
-    if (result.status === 'failed') failedStepId = step.id;
+    if (result.status === 'failed') {
+      failedStepId = step.id;
+      // Never cache failures: drop any stale record so the step re-runs.
+      if (options.cache === true) {
+        await invalidateCacheStep(options.repoDir, step.id);
+      }
+    } else if (options.cache === true) {
+      const key = await computeStepKey({ repoDir: options.repoDir, step });
+      await recordCacheHit(options.repoDir, step, key);
+    }
     options.emitter?.emitStepResult({ stepId: step.id, result });
   }
 

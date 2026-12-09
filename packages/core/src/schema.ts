@@ -53,6 +53,11 @@ export const StepSchema = z
       .max(24 * 60 * 60, 'timeout must be <= 24h (in seconds)')
       .optional(),
     tags: z.array(z.string().trim().min(1)).default([]),
+    /**
+     * Repo-relative glob patterns whose contents feed the incremental cache
+     * key (step 11). When any matched file changes, the step re-runs.
+     */
+    inputs: z.array(z.string().trim().min(1)).default([]),
   })
   .strict();
 

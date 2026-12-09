@@ -64,6 +64,7 @@ describe('RunbookSchema', () => {
       verify: [],
       requires: { binaries: [], ports: [] },
       tags: [],
+      inputs: [],
     });
   });
 

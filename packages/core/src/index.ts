@@ -124,6 +124,26 @@ export type {
 } from './report.js';
 
 export {
+  CACHE_FILENAME,
+  CACHE_VERSION,
+  cachePath,
+  readCache,
+  writeCache,
+  clearCache,
+  expandGlob,
+  computeStepKey,
+  checkCache,
+  recordCacheHit,
+  invalidateCacheStep,
+} from './cache.js';
+export type {
+  CacheEntry,
+  CacheFile,
+  CacheDecision,
+  StepKeyOptions,
+} from './cache.js';
+
+export {
   ReplayError,
   ReplayEmitter,
   selectStepIds,
