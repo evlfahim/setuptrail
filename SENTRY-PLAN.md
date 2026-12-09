@@ -41,7 +41,7 @@ Core logic lives in packages/core as a pure library with zero `vscode` imports: 
 - [x] 6. Implement the replay engine in packages/core: ordered execution, fail-fast, per-step timeout, --from/--only/--dry-run; verify with `npm test -- replay` using a fixture repo that fails on step 3.
 - [x] 7. Implement per-step verification hooks so each step runs its own verify command and only reports green on exit 0; verify with `npm test -- verify` covering a step whose command succeeds but whose verify fails.
 - [x] 8. Implement drift detection: diff current fingerprint vs recorded baseline and emit the exact step id plus the changed field; verify with `npm test -- drift` on two committed env snapshots.
-- [ ] 9. Implement the failure classifier and fix-hint library (port in use, missing binary, version mismatch, lockfile change, network offline); verify with `npm test -- classify` over recorded failure logs.
+- [x] 9. Implement the failure classifier and fix-hint library (port in use, missing binary, version mismatch, lockfile change, network offline); verify with `npm test -- classify` over recorded failure logs.
 - [ ] 10. Implement the report renderer producing both markdown and JSON with the failing step, command, exit code, log tail and hint; verify with `npm test -- report` and a snapshot of the markdown output.
 - [ ] 11. Implement incremental replay caching keyed on command hash plus input files, with --force to bypass; verify with `npm test -- cache` asserting unchanged steps are skipped.
 - [ ] 12. Implement scheduling: `trail verify --schedule` emits a cron/launchd entry and `trail watch` re-runs verification on lockfile/config change; verify with `npm test -- schedule` on generated cron text.
