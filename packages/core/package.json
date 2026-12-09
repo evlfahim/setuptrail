@@ -1,0 +1,26 @@
+{
+  "name": "@setuptrail/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure library core of SetupTrail: runbook schema, loader, replay engine, fingerprinting, drift detection. Zero vscode imports.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "yaml": "^2.6.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2"
+  }
+}

@@ -1,0 +1,18 @@
+/**
+ * @setuptrail/core — pure library core.
+ *
+ * This package must never import `vscode`; UI packages (cli, vscode)
+ * subscribe to the API exported here.
+ */
+
+export const CORE_VERSION = '0.1.0';
+
+/**
+ * Returns a short human-readable banner used by the CLI and extension
+ * smoke checks. Kept trivial on purpose: real functionality (schema,
+ * loader, replay engine, fingerprinter, drift detection) lands in later
+ * steps.
+ */
+export function coreBanner(): string {
+  return `SetupTrail core v${CORE_VERSION} — ready`;
+}

@@ -1,0 +1,21 @@
+{
+  "name": "@setuptrail/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Thin commander CLI wrapper over @setuptrail/core.",
+  "type": "module",
+  "bin": {
+    "trail": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@setuptrail/core": "0.1.0",
+    "commander": "^12.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2"
+  }
+}

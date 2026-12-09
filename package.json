@@ -1,0 +1,25 @@
+{
+  "name": "setuptrail",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first, executable setup runbook: record every command it took to get a repo building, replay it, and re-verify on a schedule.",
+  "workspaces": [
+    "packages/core",
+    "packages/cli",
+    "packages/vscode"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint .",
+    "typecheck": "tsc -b packages/core packages/cli packages/vscode"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.1",
+    "vitest": "^2.1.8"
+  }
+}

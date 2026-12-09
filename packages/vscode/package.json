@@ -1,0 +1,24 @@
+{
+  "name": "@setuptrail/vscode",
+  "version": "0.1.0",
+  "private": true,
+  "displayName": "SetupTrail",
+  "description": "VS Code front-end for SetupTrail: TreeView of trail.yaml steps with pass/fail/drift icons.",
+  "type": "module",
+  "main": "./dist/extension.js",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": ["workspaceContains:trail.yaml"],
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@setuptrail/core": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/vscode": "^1.90.0"
+  }
+}
