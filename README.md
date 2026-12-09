@@ -6,7 +6,7 @@ A local-first, executable setup runbook: it captures every command it took to ge
 
 npm workspaces on Node 20+, TypeScript, vitest, eslint:
 
-- `packages/core` — pure library (`@setuptrail/core`): runbook schema, loader, replay engine, fingerprinter, drift detection. Zero `vscode` imports.
+- `packages/core` — pure library (`@setuptrail/core`): runbook schema, loader, replay engine, fingerprinter, drift detection, failure classifier, report renderer. Zero `vscode` imports.
 - `packages/cli` — thin commander wrapper (`trail`) over the core API.
 - `packages/vscode` — the only package that imports `vscode`: TreeView of steps, Run step / Replay from here commands, terminal output piping.
 
@@ -147,6 +147,20 @@ All host interaction goes through an injectable `HostAdapter`
 (`run`, `listeningPorts`, `osInfo`), so tests run against a stubbed host
 without spawning real processes. A real port scan never throws — failures
 yield an empty list rather than breaking fingerprinting.
+
+## Reports
+
+`packages/core/src/report.ts` renders a `ReplayResult` (plus optional
+runbook and drift report) into two formats from one call:
+
+```ts
+import { renderReport } from '@setuptrail/core';
+
+const { report, markdown, json } = renderReport({ result, runbook, drift });
+// markdown: verdict banner, failing step (command, exit code, log tail,
+//           classified failure kind + fix hint), per-step table, drift section
+// json:     stable, versioned (v: 1) machine-readable shape for CI gates
+```
 
 ## Roadmap
 

@@ -108,6 +108,22 @@ export type {
 } from './classify.js';
 
 export {
+  buildReport,
+  renderMarkdown,
+  renderJson,
+  renderReport,
+  formatDuration,
+} from './report.js';
+export type {
+  TrailReport,
+  ReportStepSummary,
+  ReportFailure,
+  ReportDrift,
+  BuildReportOptions,
+  RenderedReport,
+} from './report.js';
+
+export {
   ReplayError,
   ReplayEmitter,
   selectStepIds,
