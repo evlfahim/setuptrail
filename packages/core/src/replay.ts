@@ -568,7 +568,7 @@ export async function replay(options: ReplayOptions): Promise<ReplayResult> {
     // unchanged since they last passed. --force bypasses the lookup but
     // still refreshes records for steps that pass.
     if (options.cache === true && options.force !== true) {
-      const { decision, key } = await checkCache(options.repoDir, step);
+      const { decision } = await checkCache(options.repoDir, step);
       if (decision === 'hit') {
         results[index] = {
           stepId: step.id,

@@ -148,6 +148,27 @@ All host interaction goes through an injectable `HostAdapter`
 without spawning real processes. A real port scan never throws — failures
 yield an empty list rather than breaking fingerprinting.
 
+## Incremental replay caching
+
+`packages/core/src/cache.ts` keys each step on a hash of its commands,
+verify commands, tags, and declared `inputs` files (glob-expanded, content
+hashed), stored in `.setuptrail/cache.json`. During replay with
+`cache: true`, a step whose key is unchanged since it last passed is
+reported as `skipped` with `skipReason: 'cached'` instead of re-running;
+`force: true` bypasses the lookup (but still refreshes records for steps
+that pass). Failed steps are never cached — a stale record is invalidated
+so the step re-runs next time.
+
+```ts
+import { replay, computeStepKey, readCache, clearCache } from '@setuptrail/core';
+
+const result = await replay({ repoDir, runbook, cache: true });        // skip unchanged
+const forced = await replay({ repoDir, runbook, cache: true, force: true }); // re-run all
+```
+
+The CLI exposes the same flags: `trail replay --cache` and
+`trail replay --cache --force`.
+
 ## Reports
 
 `packages/core/src/report.ts` renders a `ReplayResult` (plus optional
