@@ -169,6 +169,38 @@ const forced = await replay({ repoDir, runbook, cache: true, force: true }); // 
 The CLI exposes the same flags: `trail replay --cache` and
 `trail replay --cache --force`.
 
+## Scheduled re-verification
+
+`packages/core/src/schedule.ts` adds three surfaces:
+
+- **`verifyRepo()`** — one verification pass: replays the runbook, diffs a
+  fresh environment fingerprint against the recorded baseline
+  (`.setuptrail/env.baseline.json`), and renders the markdown + JSON report.
+  `ok` is true only when every step passed *and* no drift was found.
+- **`scheduleEntry()`** — emits the exact scheduling artifact:
+  - `trail verify --schedule cron` prints a crontab line, e.g.
+    `0 9 * * * cd /repo && trail verify --json >> /repo/.setuptrail/verify.log 2>&1`
+    (install with `crontab -e`).
+  - `trail verify --schedule launchd` prints a `StartInterval` plist
+    (every 24h) to save as `~/Library/LaunchAgents/com.setuptrail.verify.plist`
+    and load with `launchctl load`.
+- **`watchRepo()`** — a polling watcher (no daemon) that re-runs
+  verification whenever a lockfile or config file changes
+  (`trail.yaml`, `package-lock.json`, `.nvmrc`, `.env`, …), emitting
+  `change` and `verify` events. The CLI exposes it as `trail watch`.
+
+```ts
+import { verifyRepo, scheduleEntry, watchRepo, loadRunbook } from '@setuptrail/core';
+
+const runbook = await loadRunbook(repoDir);
+const outcome = await verifyRepo({ repoDir, runbook });   // replay + drift + report
+console.log(scheduleEntry({ scheduler: 'cron', trailPath: 'trail', repoDir }).text);
+
+const handle = watchRepo({ repoDir, runbook, pollMs: 1000 });
+handle.emitter.on('verify', (o) => console.log(o.ok ? 'green' : 'drifted'));
+await handle.stop();
+```
+
 ## Reports
 
 `packages/core/src/report.ts` renders a `ReplayResult` (plus optional

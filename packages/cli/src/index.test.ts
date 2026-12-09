@@ -20,4 +20,17 @@ describe('@setuptrail/cli smoke test', () => {
     expect(flags).toContain('--cache');
     expect(flags).toContain('--force');
   });
+
+  it('declares verify and watch commands', () => {
+    const program = buildProgram();
+    const verifyCmd = program.commands.find((c) => c.name() === 'verify');
+    const watchCmd = program.commands.find((c) => c.name() === 'watch');
+    expect(verifyCmd).toBeDefined();
+    expect(watchCmd).toBeDefined();
+    const verifyFlags = (verifyCmd?.options ?? []).map((o) => o.long);
+    expect(verifyFlags).toContain('--schedule');
+    expect(verifyFlags).toContain('--json');
+    const watchFlags = (watchCmd?.options ?? []).map((o) => o.long);
+    expect(watchFlags).toContain('--poll');
+  });
 });

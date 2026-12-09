@@ -7,7 +7,28 @@
  * load the core library.
  */
 import { Command } from 'commander';
-import { CORE_VERSION, coreBanner } from '@setuptrail/core';
+import {
+  CORE_VERSION,
+  coreBanner,
+  loadRunbook,
+  scheduleEntry,
+  verifyRepo,
+  watchRepo,
+  type Scheduler,
+} from '@setuptrail/core';
+
+/** Resolve the repo directory from a --repo option (default: cwd). */
+function resolveRepoDir(repo?: string): string {
+  return repo ?? process.cwd();
+}
+
+/** Print a verification outcome and set the process exit code. */
+async function runVerify(repoDir: string, json: boolean): Promise<void> {
+  const runbook = await loadRunbook(repoDir);
+  const outcome = await verifyRepo({ repoDir, runbook });
+  process.stdout.write(json ? `${outcome.rendered.json}\n` : `${outcome.rendered.markdown}\n`);
+  if (!outcome.ok) process.exitCode = 1;
+}
 
 export function buildProgram(): Command {
   const program = new Command();
@@ -29,6 +50,57 @@ export function buildProgram(): Command {
       // Full replay wiring lands with the CLI commands step; the flags are
       // declared here so `trail replay --help` documents the cache surface.
       void opts;
+    });
+
+  program
+    .command('verify')
+    .description('replay the runbook and diff the environment against the baseline')
+    .option('--repo <dir>', 'repo directory (default: cwd)')
+    .option('--json', 'emit the machine-readable JSON report')
+    .option(
+      '--schedule <scheduler>',
+      'emit a cron or launchd entry instead of verifying',
+    )
+    .option('--trail-path <path>', 'path to the trail executable (for --schedule)')
+    .action(async (opts) => {
+      if (opts.schedule !== undefined) {
+        const scheduler = opts.schedule as Scheduler;
+        if (scheduler !== 'cron' && scheduler !== 'launchd') {
+          throw new Error(`unknown scheduler "${scheduler}" (use cron or launchd)`);
+        }
+        const repoDir = resolveRepoDir(opts.repo);
+        const trailPath = opts.trailPath ?? 'trail';
+        const entry = scheduleEntry({ scheduler, trailPath, repoDir });
+        process.stdout.write(`${entry.text}\n`);
+        process.stderr.write(`# ${entry.instructions}\n`);
+        return;
+      }
+      await runVerify(resolveRepoDir(opts.repo), opts.json === true);
+    });
+
+  program
+    .command('watch')
+    .description('re-run verification whenever a lockfile or config file changes')
+    .option('--repo <dir>', 'repo directory (default: cwd)')
+    .option('--poll <ms>', 'poll interval in milliseconds', '1000')
+    .action(async (opts) => {
+      const repoDir = resolveRepoDir(opts.repo);
+      const runbook = await loadRunbook(repoDir);
+      const handle = watchRepo({
+        repoDir,
+        runbook,
+        pollMs: Number.parseInt(opts.poll, 10),
+      });
+      handle.emitter.on('change', (paths: readonly string[]) => {
+        process.stdout.write(`changed: ${paths.join(', ')} — re-verifying…\n`);
+      });
+      handle.emitter.on('verify', (outcome) => {
+        process.stdout.write(
+          `${outcome.ok ? '✅ verify passed' : '❌ verify failed'} ` +
+            `(${outcome.result.durationMs} ms)\n`,
+        );
+        if (!outcome.ok) process.exitCode = 1;
+      });
     });
 
   return program;

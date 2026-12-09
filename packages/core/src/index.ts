@@ -163,11 +163,26 @@ export type {
   StepResultEvent,
 } from './replay.js';
 
+export {
+  DEFAULT_WATCH_FILES,
+  requiredBinaries,
+  scheduleEntry,
+  verifyRepo,
+  watchRepo,
+} from './schedule.js';
+export type {
+  Scheduler,
+  ScheduleOptions,
+  ScheduleEntry,
+  VerifyOptions,
+  VerifyOutcome,
+  WatchOptions,
+  WatchHandle,
+} from './schedule.js';
+
 /**
  * Returns a short human-readable banner used by the CLI and extension
- * smoke checks. Kept trivial on purpose: real functionality (schema,
- * loader, replay engine, fingerprinter, drift detection) lands in later
- * steps.
+ * smoke checks.
  */
 export function coreBanner(): string {
   return `SetupTrail core v${CORE_VERSION} — ready`;
