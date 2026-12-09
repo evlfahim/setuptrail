@@ -49,6 +49,25 @@ steps:                # ordered, at least one, unique ids (enforced by the loade
 
 Validate with `parseRunbook(data)` / `safeParseRunbook(data)` exported from `@setuptrail/core`.
 
+## Loading a runbook
+
+`packages/core/src/loader.ts` resolves a repo path to an ordered, validated step list:
+
+```ts
+import { loadRunbook, safeLoadRunbook, parseRunbookText } from '@setuptrail/core';
+
+const runbook = await loadRunbook('/path/to/repo'); // reads <repo>/trail.yaml
+// or, without throwing:
+const result = await safeLoadRunbook('/path/to/repo');
+// or, from YAML text you already have:
+const rb = parseRunbookText(yamlString);
+```
+
+Failures throw `RunbookLoadError` with a machine-readable `code`:
+`NOT_FOUND` (no trail.yaml), `YAML_PARSE_ERROR`, `SCHEMA_ERROR`, or
+`DUPLICATE_STEP_ID` (duplicate ids are rejected; `duplicateIds` and
+`duplicatePositions` name the offending ids and their 1-based step positions).
+
 ## Roadmap
 
 See `SENTRY-PLAN.md` for the full 15-step build plan (trail.yaml schema, capture mode, replay engine, drift detection, scheduling, VS Code extension, docs).

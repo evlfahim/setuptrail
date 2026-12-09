@@ -16,6 +16,15 @@ export {
 } from './schema.js';
 export type { Runbook, Step, Requires } from './schema.js';
 
+export {
+  RUNBOOK_FILENAME,
+  RunbookLoadError,
+  parseRunbookText,
+  resolveRunbookPath,
+  loadRunbook,
+  safeLoadRunbook,
+} from './loader.js';
+
 /**
  * Returns a short human-readable banner used by the CLI and extension
  * smoke checks. Kept trivial on purpose: real functionality (schema,
