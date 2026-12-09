@@ -5,11 +5,12 @@
   "description": "Thin commander CLI wrapper over @setuptrail/core.",
   "type": "module",
   "bin": {
-    "trail": "./dist/index.js"
+    "trail": "./dist/index.js",
+    "trail-record": "./dist/trail-record"
   },
   "main": "./dist/index.js",
   "scripts": {
-    "build": "tsc -b"
+    "build": "tsc -b && node scripts/copy-assets.mjs"
   },
   "dependencies": {
     "@setuptrail/core": "0.1.0",

@@ -25,6 +25,20 @@ export {
   safeLoadRunbook,
 } from './loader.js';
 
+export {
+  TRAIL_DIR,
+  TRAIL_LOG_FILENAME,
+  DEFAULT_TAIL_LINES,
+  DEFAULT_MAX_TAIL_CHARS,
+  TrailLogError,
+  trailLogPath,
+  appendTrailEntry,
+  readTrailEntries,
+  clearTrailLog,
+  tailOutput,
+} from './capture.js';
+export type { TrailEntry, AppendTrailEntryOptions } from './capture.js';
+
 /**
  * Returns a short human-readable banner used by the CLI and extension
  * smoke checks. Kept trivial on purpose: real functionality (schema,

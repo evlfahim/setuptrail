@@ -68,6 +68,49 @@ Failures throw `RunbookLoadError` with a machine-readable `code`:
 `DUPLICATE_STEP_ID` (duplicate ids are rejected; `duplicateIds` and
 `duplicatePositions` name the offending ids and their 1-based step positions).
 
+## Capture mode: recording a trail
+
+Capture mode records every command you run while setting a repo up. The
+`trail-record` shell wrapper (built into `packages/cli/dist/trail-record`)
+runs your command transparently — its stdout/stderr and exit code pass
+through untouched — and appends one JSONL entry to
+`<repo>/.setuptrail/trail.jsonl` with the command, cwd, exit code, duration,
+timestamps, and the last N lines of each output stream.
+
+```bash
+npm run build   # produces packages/cli/dist/trail-record (executable)
+
+# record commands while setting the repo up:
+packages/cli/dist/trail-record --step install --tag setup -- npm ci
+packages/cli/dist/trail-record --step build -- npm run build
+
+# or point it at a repo without cd-ing:
+SETUPTRAIL_REPO=/path/to/repo packages/cli/dist/trail-record -- npm ci
+```
+
+Options: `--repo <dir>` (default `$SETUPTRAIL_REPO` or cwd), `--step <id>`,
+`--tag <tag>` (repeatable), `--tail <n>` (output lines kept, default 50),
+`--max-chars <n>` (default 20000), `--quiet`. The wrapper always exits with
+the recorded command's own exit code.
+
+Each JSONL line looks like:
+
+```json
+{"v":1,"startedAt":"...","finishedAt":"...","command":"npm ci","cwd":"/repo","exitCode":0,"durationMs":4210,"stdoutTail":"added 512 packages","stderrTail":"","failed":false,"stepId":"install","tags":["setup"]}
+```
+
+The core library exposes the same store for programmatic use:
+
+```ts
+import { appendTrailEntry, readTrailEntries, clearTrailLog, tailOutput } from '@setuptrail/core';
+
+await appendTrailEntry({ repoDir: '/repo', entry }); // appends one line
+const entries = await readTrailEntries('/repo');     // [] when no log yet
+```
+
+Malformed lines raise `TrailLogError` (`code: 'PARSE_ERROR'`) with the
+1-based `lineNumber` so corruption is easy to locate.
+
 ## Roadmap
 
 See `SENTRY-PLAN.md` for the full 15-step build plan (trail.yaml schema, capture mode, replay engine, drift detection, scheduling, VS Code extension, docs).

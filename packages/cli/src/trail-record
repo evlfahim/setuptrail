@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+#
+# trail-record — SetupTrail capture-mode wrapper.
+#
+# Runs the given command, then appends one JSONL entry to
+# <repo>/.setuptrail/trail.jsonl recording:
+#   command, cwd, exit code, duration (ms), stdout/stderr tails, timestamps.
+#
+# The command's own stdout/stderr and exit code pass through untouched, so
+# this wrapper is transparent: `trail-record npm install` behaves exactly
+# like `npm install`, plus a trail entry.
+#
+# Usage:
+#   trail-record [options] -- <command> [args...]
+#   trail-record <command> [args...]        (first non-option arg starts the command)
+#
+# Options:
+#   --repo <dir>     Repo root holding .setuptrail/ (default: $SETUPTRAIL_REPO or cwd)
+#   --step <id>      Runbook step id to tag the entry with
+#   --tag <tag>      Tag to attach to the entry (repeatable)
+#   --tail <n>       Max output lines kept per stream (default: 50)
+#   --max-chars <n>  Max characters kept per stream (default: 20000)
+#   --quiet          Do not print the "[setuptrail] recorded ..." summary line
+#   -h, --help       Show this help
+#
+# Environment:
+#   SETUPTRAIL_REPO  Default repo root when --repo is not given.
+#
+set -u
+
+REPO="${SETUPTRAIL_REPO:-$PWD}"
+STEP=""
+TAGS=()
+TAIL_LINES=50
+MAX_CHARS=20000
+QUIET=0
+
+usage() {
+  sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+# --- parse options ---------------------------------------------------------
+CMD=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --repo)
+      [ $# -ge 2 ] || { echo "trail-record: --repo needs a value" >&2; exit 2; }
+      REPO="$2"; shift 2 ;;
+    --step)
+      [ $# -ge 2 ] || { echo "trail-record: --step needs a value" >&2; exit 2; }
+      STEP="$2"; shift 2 ;;
+    --tag)
+      [ $# -ge 2 ] || { echo "trail-record: --tag needs a value" >&2; exit 2; }
+      TAGS+=("$2"); shift 2 ;;
+    --tail)
+      [ $# -ge 2 ] || { echo "trail-record: --tail needs a value" >&2; exit 2; }
+      TAIL_LINES="$2"; shift 2 ;;
+    --max-chars)
+      [ $# -ge 2 ] || { echo "trail-record: --max-chars needs a value" >&2; exit 2; }
+      MAX_CHARS="$2"; shift 2 ;;
+    --quiet)
+      QUIET=1; shift ;;
+    -h|--help)
+      usage; exit 0 ;;
+    --)
+      shift; CMD=("$@"); break ;;
+    *)
+      CMD=("$@"); break ;;
+  esac
+done
+
+if [ ${#CMD[@]} -eq 0 ]; then
+  echo "trail-record: no command given (try --help)" >&2
+  exit 2
+fi
+
+# --- locate the recorder ---------------------------------------------------
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+RECORDER="$SCRIPT_DIR/trail-record-append.mjs"
+if [ ! -f "$RECORDER" ]; then
+  echo "trail-record: recorder not found at $RECORDER (run npm run build first?)" >&2
+  exit 3
+fi
+
+# --- run the command, teeing output for the tail ---------------------------
+OUT_FILE="$(mktemp "${TMPDIR:-/tmp}/trail-record-out.XXXXXX")"
+ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/trail-record-err.XXXXXX")"
+cleanup() { rm -f "$OUT_FILE" "$ERR_FILE"; }
+trap cleanup EXIT
+
+START_MS="$(date +%s)000"
+"${CMD[@]}" > >(tee -a "$OUT_FILE") 2> >(tee -a "$ERR_FILE" >&2)
+EXIT_CODE=$?
+END_MS="$(date +%s)000"
+
+# --- append the trail entry (best effort: never mask the command's result) --
+TAG_JSON="$(printf '%s\n' "${TAGS[@]:-}" | node -e '
+  let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{
+    const tags=d.split("\n").filter(Boolean);
+    process.stdout.write(JSON.stringify(tags));
+  });')"
+
+node "$RECORDER" \
+  --repo "$REPO" \
+  --command "${CMD[*]}" \
+  --cwd "$PWD" \
+  --exit-code "$EXIT_CODE" \
+  --start-ms "$START_MS" \
+  --end-ms "$END_MS" \
+  --tail-lines "$TAIL_LINES" \
+  --max-chars "$MAX_CHARS" \
+  --stdout-file "$OUT_FILE" \
+  --stderr-file "$ERR_FILE" \
+  ${STEP:+--step "$STEP"} \
+  --tags "$TAG_JSON" || {
+    [ "$QUIET" -eq 0 ] && echo "[setuptrail] warning: failed to append trail entry" >&2
+  }
+
+if [ "$QUIET" -eq 0 ]; then
+  if [ "$EXIT_CODE" -eq 0 ]; then
+    echo "[setuptrail] recorded: ${CMD[*]} (exit 0)" >&2
+  else
+    echo "[setuptrail] recorded: ${CMD[*]} (exit $EXIT_CODE)" >&2
+  fi
+fi
+
+exit "$EXIT_CODE"
