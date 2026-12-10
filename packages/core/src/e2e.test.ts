@@ -119,6 +119,17 @@ describe('self-hosted trail.yaml', () => {
     ]);
   });
 
+  it('loads from the repo root via loadRunbook', async () => {
+    const loaded = await loadRunbook(REPO_ROOT);
+    expect(loaded.name).toBe('setuptrail-self');
+    expect(loaded.steps.map((s) => s.id)).toEqual([
+      'install',
+      'build',
+      'test',
+      'lint',
+    ]);
+  });
+
   it('covers install, build, test and lint', () => {
     const allCommands = runbook.steps
       .flatMap((s) => s.commands)
