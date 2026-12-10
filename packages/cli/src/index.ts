@@ -7,11 +7,18 @@
  * load the core library.
  */
 import { Command } from 'commander';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import {
   CORE_VERSION,
+  RUNBOOK_FILENAME,
   coreBanner,
   loadRunbook,
+  readTrailEntries,
+  renderRunbookYaml,
   scheduleEntry,
+  synthesizeRunbook,
+  trailLogPath,
   verifyRepo,
   watchRepo,
   type Scheduler,
@@ -76,6 +83,46 @@ export function buildProgram(): Command {
         return;
       }
       await runVerify(resolveRepoDir(opts.repo), opts.json === true);
+    });
+
+  program
+    .command('import')
+    .alias('synthesize')
+    .description(
+      'convert the recorded trail log (.setuptrail/trail.jsonl) into an ordered trail.yaml',
+    )
+    .option('--repo <dir>', 'repo directory (default: cwd)')
+    .option('--out <file>', 'write the runbook here (default: <repo>/trail.yaml)')
+    .option('--name <name>', 'runbook name written into the header')
+    .option('--verify-all', 'treat every recorded command as a verify hook')
+    .option('--stdout', 'print the YAML instead of writing a file')
+    .action(async (opts) => {
+      const repoDir = resolveRepoDir(opts.repo);
+      const entries = await readTrailEntries(repoDir);
+      if (entries.length === 0) {
+        throw new Error(
+          `no recorded entries in ${trailLogPath(repoDir)} — record a trail first (trail-record …)`,
+        );
+      }
+      const { runbook, duplicatesDropped, skippedFailedEntries } =
+        synthesizeRunbook(entries, {
+          ...(opts.name !== undefined ? { name: opts.name } : {}),
+          verifyAll: opts.verifyAll === true,
+        });
+      const yaml = renderRunbookYaml(runbook);
+
+      if (opts.stdout === true) {
+        process.stdout.write(yaml.endsWith('\n') ? yaml : `${yaml}\n`);
+        return;
+      }
+      const outPath = opts.out ?? join(repoDir, RUNBOOK_FILENAME);
+      await mkdir(dirname(outPath), { recursive: true });
+      await writeFile(outPath, yaml.endsWith('\n') ? yaml : `${yaml}\n`, 'utf8');
+      process.stdout.write(
+        `wrote ${outPath} — ${runbook.steps.length} step(s), ` +
+          `${duplicatesDropped} duplicate command(s) dropped, ` +
+          `${skippedFailedEntries} failed entr(ies) skipped\n`,
+      );
     });
 
   program

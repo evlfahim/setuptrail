@@ -33,4 +33,17 @@ describe('@setuptrail/cli smoke test', () => {
     const watchFlags = (watchCmd?.options ?? []).map((o) => o.long);
     expect(watchFlags).toContain('--poll');
   });
+
+  it('declares the import/synthesize command with its flags', () => {
+    const program = buildProgram();
+    const importCmd = program.commands.find((c) => c.name() === 'import');
+    expect(importCmd).toBeDefined();
+    expect(importCmd?.aliases()).toContain('synthesize');
+    const flags = (importCmd?.options ?? []).map((o) => o.long);
+    expect(flags).toContain('--repo');
+    expect(flags).toContain('--out');
+    expect(flags).toContain('--name');
+    expect(flags).toContain('--verify-all');
+    expect(flags).toContain('--stdout');
+  });
 });

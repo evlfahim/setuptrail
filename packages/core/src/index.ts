@@ -164,6 +164,15 @@ export type {
 } from './replay.js';
 
 export {
+  inferVerifyCommand,
+  stepIdFromCommand,
+  synthesizeRunbook,
+  renderRunbookYaml,
+  synthesizeTrailYaml,
+} from './synthesize.js';
+export type { SynthesizeOptions, SynthesizeResult } from './synthesize.js';
+
+export {
   DEFAULT_WATCH_FILES,
   requiredBinaries,
   scheduleEntry,

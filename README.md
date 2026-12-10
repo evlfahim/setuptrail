@@ -88,6 +88,33 @@ const entries = await readTrailEntries('/repo');     // [] when no log yet
 
 Malformed lines raise `TrailLogError` (`code: 'PARSE_ERROR'`) with the 1-based `lineNumber` so corruption is easy to locate.
 
+## Importing a recorded trail (import / synthesize)
+
+A recorded log is a flat stream; `trail import` (alias `trail synthesize`) turns it into an ordered, replayable `trail.yaml`:
+
+```bash
+trail import --repo /path/to/repo            # writes /path/to/repo/trail.yaml
+trail import --stdout                        # print the YAML instead
+trail import --out runbook.yaml --name "Recorded trail" --verify-all
+```
+
+The synthesis rules (implemented in `packages/core/src/synthesize.ts`):
+
+- **Grouping** — entries with a recorded `--step` id join that step; untagged entries are grouped by the first word of their command (`git clone …` → step `git`). Step order follows first appearance in the log.
+- **Dedupe** — repeated commands within a step are collapsed, keeping first-occurrence order; the CLI reports how many were dropped.
+- **Verify inference** — a command that exited 0 becomes a `verify` hook when it looks like a check (`test`, `lint`, `build`, `check`, `verify`, `typecheck`, …) or when `--verify-all` is set; entries recorded with `phase: "verify"` always verify. Failed commands are skipped rather than replayed.
+- **Round-trip** — the emitted YAML is validated against the runbook schema and re-parses through `parseRunbookText`.
+
+The same API is available programmatically:
+
+```ts
+import { readTrailEntries, synthesizeRunbook, renderRunbookYaml } from '@setuptrail/core';
+
+const entries = await readTrailEntries('/repo');
+const { runbook, duplicatesDropped, skippedFailedEntries } = synthesizeRunbook(entries, { name: 'Recorded trail' });
+const yaml = renderRunbookYaml(runbook); // valid trail.yaml text
+```
+
 ## Replaying the runbook
 
 The replay engine (`packages/core/src/replay.ts`) runs steps in order, fail-fast, with per-step timeouts. A step is only green if its own `verify` commands also exit 0 — no silently broken steps.
