@@ -1,34 +1,34 @@
 # SetupTrail
 
-A local-first, executable setup runbook: it captures every command it took to get a repo building, orders them into a replayable script, and re-verifies on a schedule — telling you the exact step and command that drifted.
+A local-first, executable setup runbook: it captures every command it took to get a repo building, orders them into a replayable script, and re-verifies on a schedule — telling you the exact step and command that drifted, instead of "it doesn't build, ask Dave".
 
-## Monorepo layout
+Zero network calls, zero paid services, zero daemons: everything is files in your repo (`trail.yaml` + `.setuptrail/`).
 
-npm workspaces on Node 20+, TypeScript, vitest, eslint:
-
-- `packages/core` — pure library (`@setuptrail/core`): runbook schema, loader, replay engine, fingerprinter, drift detection, failure classifier, report renderer. Zero `vscode` imports.
-- `packages/cli` — thin commander wrapper (`trail`) over the core API.
-- `packages/vscode` — the only package that imports `vscode`: TreeView of steps, Run step / Replay from here commands, terminal output piping.
-
-## Getting started
+## Quick start
 
 ```bash
-npm install        # install all workspaces
-npm test           # run the vitest suite across all packages
-npm run build      # tsc -b across all packages
-npm run lint       # eslint (flat config)
-npm run typecheck  # tsc -b without emit
+npm install          # install all workspaces (Node 20+)
+npm run build        # compile core, cli and vscode with tsc
+
+# 1. record the commands that got the repo building:
+packages/cli/dist/trail-record --step install -- npm ci
+packages/cli/dist/trail-record --step build -- npm run build
+
+# 2. snapshot the environment as the drift baseline:
+node -e "import('@setuptrail/core').then(c => c.fingerprint({ repoDir: process.cwd() }))"
+node -e "import('@setuptrail/core').then(c => c.recordBaseline(process.cwd()))"
+
+# 3. replay the runbook:
+node packages/cli/dist/index.js replay
+
+# 4. verify (replay + drift diff) and schedule it:
+node packages/cli/dist/index.js verify
+node packages/cli/dist/index.js verify --schedule cron
 ```
 
-Run the CLI after building:
+## The runbook: trail.yaml
 
-```bash
-node packages/cli/dist/index.js --banner
-```
-
-## Runbook schema (trail.yaml)
-
-`packages/core` defines the runbook shape with zod (`src/schema.ts`):
+The runbook lives at the repo root as `trail.yaml`. It is an ordered list of steps; each step has commands, optional verification hooks, required binaries/ports, a timeout, tags, and optional input files for incremental caching:
 
 ```yaml
 version: 1            # optional, defaults to 1
@@ -45,37 +45,18 @@ steps:                # ordered, at least one, unique ids (enforced by the loade
       ports: [3000]
     timeout: 300      # optional, seconds
     tags: [setup]     # optional
+    inputs:           # optional; files whose content hashes feed the cache key
+      - package.json
+      - package-lock.json
 ```
 
-Validate with `parseRunbook(data)` / `safeParseRunbook(data)` exported from `@setuptrail/core`.
+SetupTrail is self-hosting: this repo's own `trail.yaml` (install → build → test → lint) is replayed end-to-end inside a clean clone by the e2e test suite.
 
-## Loading a runbook
+Validate a runbook programmatically with `parseRunbook(data)` / `safeParseRunbook(data)`, or load one from disk with `loadRunbook(repoDir)` (throws `RunbookLoadError` with codes `NOT_FOUND`, `YAML_PARSE_ERROR`, `SCHEMA_ERROR`, `DUPLICATE_STEP_ID`).
 
-`packages/core/src/loader.ts` resolves a repo path to an ordered, validated step list:
+## Recording a trail (capture mode)
 
-```ts
-import { loadRunbook, safeLoadRunbook, parseRunbookText } from '@setuptrail/core';
-
-const runbook = await loadRunbook('/path/to/repo'); // reads <repo>/trail.yaml
-// or, without throwing:
-const result = await safeLoadRunbook('/path/to/repo');
-// or, from YAML text you already have:
-const rb = parseRunbookText(yamlString);
-```
-
-Failures throw `RunbookLoadError` with a machine-readable `code`:
-`NOT_FOUND` (no trail.yaml), `YAML_PARSE_ERROR`, `SCHEMA_ERROR`, or
-`DUPLICATE_STEP_ID` (duplicate ids are rejected; `duplicateIds` and
-`duplicatePositions` name the offending ids and their 1-based step positions).
-
-## Capture mode: recording a trail
-
-Capture mode records every command you run while setting a repo up. The
-`trail-record` shell wrapper (built into `packages/cli/dist/trail-record`)
-runs your command transparently — its stdout/stderr and exit code pass
-through untouched — and appends one JSONL entry to
-`<repo>/.setuptrail/trail.jsonl` with the command, cwd, exit code, duration,
-timestamps, and the last N lines of each output stream.
+Capture mode records every command you run while setting a repo up. The `trail-record` shell wrapper (built to `packages/cli/dist/trail-record`) runs your command transparently — its stdout/stderr and exit code pass through untouched — and appends one JSONL entry to `<repo>/.setuptrail/trail.jsonl` with the command, cwd, exit code, duration, timestamps, and the last N lines of each output stream.
 
 ```bash
 npm run build   # produces packages/cli/dist/trail-record (executable)
@@ -88,10 +69,7 @@ packages/cli/dist/trail-record --step build -- npm run build
 SETUPTRAIL_REPO=/path/to/repo packages/cli/dist/trail-record -- npm ci
 ```
 
-Options: `--repo <dir>` (default `$SETUPTRAIL_REPO` or cwd), `--step <id>`,
-`--tag <tag>` (repeatable), `--tail <n>` (output lines kept, default 50),
-`--max-chars <n>` (default 20000), `--quiet`. The wrapper always exits with
-the recorded command's own exit code.
+Options: `--repo <dir>` (default `$SETUPTRAIL_REPO` or cwd), `--step <id>`, `--tag <tag>` (repeatable), `--tail <n>` (output lines kept, default 50), `--max-chars <n>` (default 20000), `--quiet`. The wrapper always exits with the recorded command's own exit code.
 
 Each JSONL line looks like:
 
@@ -102,119 +80,166 @@ Each JSONL line looks like:
 The core library exposes the same store for programmatic use:
 
 ```ts
-import { appendTrailEntry, readTrailEntries, clearTrailLog, tailOutput } from '@setuptrail/core';
+import { appendTrailEntry, readTrailEntries, clearTrailLog } from '@setuptrail/core';
 
 await appendTrailEntry({ repoDir: '/repo', entry }); // appends one line
 const entries = await readTrailEntries('/repo');     // [] when no log yet
 ```
 
-Malformed lines raise `TrailLogError` (`code: 'PARSE_ERROR'`) with the
-1-based `lineNumber` so corruption is easy to locate.
+Malformed lines raise `TrailLogError` (`code: 'PARSE_ERROR'`) with the 1-based `lineNumber` so corruption is easy to locate.
 
-## Environment fingerprinting
+## Replaying the runbook
 
-`packages/core/src/fingerprint.ts` snapshots the build environment into
-`<repo>/.setuptrail/env.json` — the baseline that drift detection diffs
-against later:
+The replay engine (`packages/core/src/replay.ts`) runs steps in order, fail-fast, with per-step timeouts. A step is only green if its own `verify` commands also exit 0 — no silently broken steps.
 
 ```ts
-import { fingerprint, readFingerprint } from '@setuptrail/core';
+import { replay, replayRepo, ReplayEmitter } from '@setuptrail/core';
 
-const snapshot = await fingerprint({
-  repoDir: '/path/to/repo',
-  binaries: ['node', 'git'],   // required binaries from the runbook
-});
-// snapshot: node/pm versions, lockfile sha256, git SHA + dirty flag,
-// OS/arch, per-binary presence/version, listening TCP ports.
-
-const baseline = await readFingerprint('/path/to/repo'); // null when absent
+const result = await replayRepo({ repoDir: '/repo' });          // loads trail.yaml for you
+// or with full control:
+const runbook = await loadRunbook('/repo');
+const emitter = new ReplayEmitter();
+emitter.on('stepStart',  (p) => console.log(`▶ ${p.step.id}`));
+emitter.on('stepOutput', (p) => process.stdout.write(p.chunk));
+emitter.on('stepResult', (p) => console.log(`${p.stepId}: ${p.result.status}`));
+const r = await replay({ repoDir: '/repo', runbook, emitter, cache: true });
 ```
 
-The snapshot records:
+Options on `replay()`:
 
-- `node` — full version + major from the running process
-- `packageManager` — detected from the lockfile (`pnpm-lock.yaml` → pnpm,
-  `yarn.lock` → yarn, ...), falling back to `$npm_execpath`, then npm
-- `lockfile` — name + sha256 of the first known lockfile found
-  (package-lock.json, pnpm-lock.yaml, yarn.lock, Cargo.lock, go.sum, ...)
-- `git` — commit SHA and dirty flag (null/false outside a git repo)
-- `os` — platform, kernel release, CPU architecture
-- `binaries` — each required binary with `present` + `--version` output
-- `listeningPorts` — TCP ports currently listening (Linux reads
-  /proc/net/tcp{,6} directly; elsewhere lsof/netstat are used)
+| Option | Effect |
+| --- | --- |
+| `from: '<stepId>'` | start at this step (inclusive); earlier steps are filtered out |
+| `only: ['setup']` | only run steps carrying at least one of these tags |
+| `dryRun: true` | plan without executing: no processes, no trail entries |
+| `cache: true` | skip steps whose command hash + input files are unchanged since they last passed |
+| `force: true` | bypass the cache and re-run everything (passing steps refresh their records) |
+| `record: false` | do not append executed commands to the trail log |
+| `emitter` | `ReplayEmitter` receiving `stepStart` / `stepOutput` / `stepResult` events |
 
-All host interaction goes through an injectable `HostAdapter`
-(`run`, `listeningPorts`, `osInfo`), so tests run against a stubbed host
-without spawning real processes. A real port scan never throws — failures
-yield an empty list rather than breaking fingerprinting.
+Skipped steps carry a `skipReason`: `'filtered'` (not selected), `'fail-fast'` (an earlier step failed), or `'cached'` (incremental cache hit). The cache lives in `.setuptrail/cache.json`; failed steps are never cached.
 
-## Incremental replay caching
+The CLI exposes the same surface:
 
-`packages/core/src/cache.ts` keys each step on a hash of its commands,
-verify commands, tags, and declared `inputs` files (glob-expanded, content
-hashed), stored in `.setuptrail/cache.json`. During replay with
-`cache: true`, a step whose key is unchanged since it last passed is
-reported as `skipped` with `skipReason: 'cached'` instead of re-running;
-`force: true` bypasses the lookup (but still refreshes records for steps
-that pass). Failed steps are never cached — a stale record is invalidated
-so the step re-runs next time.
+```bash
+node packages/cli/dist/index.js replay                 # full replay
+node packages/cli/dist/index.js replay --from build    # start at the build step
+node packages/cli/dist/index.js replay --only setup    # only steps tagged "setup"
+node packages/cli/dist/index.js replay --dry-run       # print the plan, run nothing
+node packages/cli/dist/index.js replay --cache         # skip unchanged steps
+node packages/cli/dist/index.js replay --cache --force # re-run everything
+```
+
+## Scheduling verification
+
+`trail verify` runs one verification pass: it replays the runbook, diffs a fresh environment fingerprint against the recorded baseline (`.setuptrail/env.baseline.json`), and renders the report. Exit code is 0 only when every step passed *and* no drift was found — so it works as a pre-push hook or CI gate.
+
+```bash
+node packages/cli/dist/index.js verify            # human markdown report
+node packages/cli/dist/index.js verify --json     # machine-readable JSON report
+node packages/cli/dist/index.js verify --repo /path/to/repo
+```
+
+To re-verify on a schedule, emit a scheduling artifact:
+
+```bash
+# cron: prints a crontab line, e.g.
+#   0 9 * * * cd /repo && trail verify --json >> /repo/.setuptrail/verify.log 2>&1
+node packages/cli/dist/index.js verify --schedule cron
+# install it with `crontab -e`
+
+# launchd: prints a StartInterval plist (every 24h)
+node packages/cli/dist/index.js verify --schedule launchd
+# save as ~/Library/LaunchAgents/com.setuptrail.verify.plist and `launchctl load` it
+```
+
+For interactive use, `trail watch` re-runs verification whenever a lockfile or config file changes (`trail.yaml`, `package-lock.json`, `.nvmrc`, `.env`, …) — a polling watcher, no daemon:
+
+```bash
+node packages/cli/dist/index.js watch --repo /path/to/repo --poll 1000
+```
+
+Programmatic equivalents: `verifyRepo({ repoDir, runbook })` returns `{ ok, result, drift, rendered }`, `scheduleEntry({ scheduler, trailPath, repoDir })` returns the cron/launchd text, and `watchRepo({ repoDir, runbook, pollMs })` returns a handle whose emitter fires `change` and `verify` events (`handle.stop()` to end it).
+
+## Reading the drift report
+
+Drift detection (`packages/core/src/drift.ts`) diffs the *current* environment fingerprint against the *recorded baseline* and names the exact step id plus the changed field. The fingerprint (`fingerprint()` → `.setuptrail/env.json`) records node/package-manager versions, lockfile name + sha256, git SHA + dirty flag, OS/arch, required binaries with versions, and listening TCP ports; `recordBaseline()` copies it to `.setuptrail/env.baseline.json`.
 
 ```ts
-import { replay, computeStepKey, readCache, clearCache } from '@setuptrail/core';
+import { fingerprint, recordBaseline, readBaseline, detectDrift } from '@setuptrail/core';
 
-const result = await replay({ repoDir, runbook, cache: true });        // skip unchanged
-const forced = await replay({ repoDir, runbook, cache: true, force: true }); // re-run all
+await fingerprint({ repoDir: '/repo', binaries: ['node', 'git'] }); // snapshot env.json
+await recordBaseline('/repo');                                      // freeze as baseline
+
+const baseline = await readBaseline('/repo');
+const current = await fingerprint({ repoDir: '/repo' });
+const report = detectDrift({ runbook, baseline, current });
+// report.drifted: boolean
+// report.findings: [{ stepId: 'install', change: { kind: 'lockfile', field: 'lockfile.sha256', ... } }]
 ```
 
-The CLI exposes the same flags: `trail replay --cache` and
-`trail replay --cache --force`.
+Each finding maps a fingerprint field to the runbook steps it affects:
 
-## Scheduled re-verification
+- `node.version` / `packageManager.*` → every step requiring that binary (or all steps when none declares it)
+- `lockfile.*` → every step whose commands touch the lockfile (`npm/pnpm/yarn install`, …)
+- `binaries[i]` → every step whose `requires.binaries` lists it
+- `listeningPorts` → every step whose `requires.ports` includes the port that appeared or disappeared
+- `git.*` / `os.*` → repo-wide changes attributed to every step
 
-`packages/core/src/schedule.ts` adds three surfaces:
+The rendered report (`renderReport({ result, runbook, drift })`) gives you both formats from one call: a markdown report (verdict banner, failing step with command / exit code / log tail / fix hint, per-step table, drift section) and a stable, versioned JSON shape (`v: 1`) for CI gates. `trail verify` prints markdown by default and JSON with `--json`.
 
-- **`verifyRepo()`** — one verification pass: replays the runbook, diffs a
-  fresh environment fingerprint against the recorded baseline
-  (`.setuptrail/env.baseline.json`), and renders the markdown + JSON report.
-  `ok` is true only when every step passed *and* no drift was found.
-- **`scheduleEntry()`** — emits the exact scheduling artifact:
-  - `trail verify --schedule cron` prints a crontab line, e.g.
-    `0 9 * * * cd /repo && trail verify --json >> /repo/.setuptrail/verify.log 2>&1`
-    (install with `crontab -e`).
-  - `trail verify --schedule launchd` prints a `StartInterval` plist
-    (every 24h) to save as `~/Library/LaunchAgents/com.setuptrail.verify.plist`
-    and load with `launchctl load`.
-- **`watchRepo()`** — a polling watcher (no daemon) that re-runs
-  verification whenever a lockfile or config file changes
-  (`trail.yaml`, `package-lock.json`, `.nvmrc`, `.env`, …), emitting
-  `change` and `verify` events. The CLI exposes it as `trail watch`.
+## Failure classification and fix hints
 
-```ts
-import { verifyRepo, scheduleEntry, watchRepo, loadRunbook } from '@setuptrail/core';
+When a step fails, the classifier (`packages/core/src/classify.ts`) inspects the recorded output and attaches a fix hint:
 
-const runbook = await loadRunbook(repoDir);
-const outcome = await verifyRepo({ repoDir, runbook });   // replay + drift + report
-console.log(scheduleEntry({ scheduler: 'cron', trailPath: 'trail', repoDir }).text);
+| Kind | Typical trigger | Hint |
+| --- | --- | --- |
+| `port-in-use` | `EADDRINUSE` in stderr | free the port / change it |
+| `missing-binary` | `ENOENT ... command not found` | install the binary |
+| `version-mismatch` | required version not satisfied | pin with nvm/volta |
+| `lockfile-change` | lockfile drifted from expectations | re-run install step |
+| `network-offline` | offline / DNS failures | check connectivity or use a mirror |
+| `timeout` | step timeout killed the process | raise `timeout` or split the step |
+| `unknown` | nothing matched | raw error summary |
 
-const handle = watchRepo({ repoDir, runbook, pollMs: 1000 });
-handle.emitter.on('verify', (o) => console.log(o.ok ? 'green' : 'drifted'));
-await handle.stop();
+Use `classifyStepResult(result)`, `classifyReplayResult(result)`, or `classifyTrailEntry(entry)` to get a `ClassifiedFailure` with `kind` and `hint` (summary + suggested commands). The VS Code command `setuptrail.classifyLastFailure` surfaces the same hint for the most recent failed step.
+
+## Wrapping the core: VS Code plugin and other UIs
+
+All business logic lives in `packages/core` (`@setuptrail/core`) as a pure library with zero `vscode` imports. It exposes `loadRunbook()`, `replay()` / `replayRepo()`, `fingerprint()`, `detectDrift()`, `verifyRepo()`, `scheduleEntry()`, `watchRepo()`, `renderReport()` and the `ReplayEmitter` event bus (`stepStart` / `stepOutput` / `stepResult`). Any UI is a thin subscriber:
+
+- **packages/cli** — a thin commander wrapper over that API (`trail replay`, `trail verify`, `trail watch`).
+- **packages/vscode** — the only package that imports `vscode`. It subscribes to the core events, renders a TreeView of steps with pass/fail/drift icons (`TrailTreeProvider`), registers `setuptrail.runStep`, `setuptrail.replayFromHere`, `setuptrail.refresh`, `setuptrail.checkDrift` and `setuptrail.classifyLastFailure`, and pipes step output into a VS Code Terminal. It activates on `workspaceContains:trail.yaml`.
+
+To build and run the extension shell:
+
+```bash
+npm run compile:vscode   # tsc -b packages/vscode → packages/vscode/dist/extension.js
 ```
 
-## Reports
+Then open this repo (or any repo with a `trail.yaml`) in VS Code / VS Code Insiders and use the **SetupTrail** view in the Explorer sidebar.
 
-`packages/core/src/report.ts` renders a `ReplayResult` (plus optional
-runbook and drift report) into two formats from one call:
+To wrap the core in another UI — a JetBrains plugin, a web dashboard, a GitHub Action — depend on `@setuptrail/core`, call `loadRunbook()` + `replay()` with your own `ReplayEmitter` listeners, and render `renderReport()` output. No business logic needs to be duplicated.
 
-```ts
-import { renderReport } from '@setuptrail/core';
+## Project layout
 
-const { report, markdown, json } = renderReport({ result, runbook, drift });
-// markdown: verdict banner, failing step (command, exit code, log tail,
-//           classified failure kind + fix hint), per-step table, drift section
-// json:     stable, versioned (v: 1) machine-readable shape for CI gates
+npm workspaces on Node 20+, TypeScript, vitest, eslint:
+
+- `packages/core` — pure library (`@setuptrail/core`): runbook schema (zod), loader, replay engine, capture store, fingerprinter, drift detection, failure classifier, report renderer, cache, scheduling. Zero `vscode` imports.
+- `packages/cli` — thin commander wrapper (`trail`) over the core API, plus the `trail-record` capture wrapper.
+- `packages/vscode` — the VS Code extension shell (TreeView, commands, terminal piping).
+- `scripts/docs-check.mjs` — the `docs:check` script that validates this README.
+
+## Development
+
+```bash
+npm install          # install all workspaces
+npm test             # run the vitest suite across all packages (incl. e2e self-hosted replay)
+npm run build        # tsc -b across all packages
+npm run lint         # eslint (flat config)
+npm run typecheck    # tsc -b without emit
+npm run compile:vscode  # compile the VS Code extension shell
+npm run docs:check   # validate this README (sections, commands, no truncation)
 ```
 
-## Roadmap
-
-See `SENTRY-PLAN.md` for the full 15-step build plan (trail.yaml schema, capture mode, replay engine, drift detection, scheduling, VS Code extension, docs).
+See `SENTRY-PLAN.md` for the full build plan and `SENTRY-LOG.md` for the build log.
