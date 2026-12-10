@@ -32,23 +32,28 @@ steps:
     description: install dependencies
     commands:
       - node -e "console.log('installing'); require('fs').writeFileSync('side-effect.txt', 'installed')"
+    timeout: 60
     tags: [setup]
   - id: env
     commands:
       - node -e "require('fs').appendFileSync('side-effect.txt', '\\nenv')"
+    timeout: 60
     tags: [setup]
   - id: build
     commands:
       - node -e "require('fs').appendFileSync('side-effect.txt', '\\nbuild')"
       - node -e "process.exit(3)"
+    timeout: 60
     tags: [build]
   - id: seed
     commands:
       - node -e "require('fs').appendFileSync('side-effect.txt', '\\nseed')"
+    timeout: 60
     tags: [build]
   - id: serve
     commands:
       - node -e "require('fs').appendFileSync('side-effect.txt', '\\nserve')"
+    timeout: 60
     tags: [runtime]
 `;
 

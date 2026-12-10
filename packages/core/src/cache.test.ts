@@ -39,18 +39,21 @@ steps:
     description: install dependencies
     commands:
       - node -e "require('fs').appendFileSync('side-effect.txt', 'install')"
+    timeout: 60
     inputs:
       - package-lock.json
     tags: [setup]
   - id: build
     commands:
       - node -e "require('fs').appendFileSync('side-effect.txt', 'build')"
+    timeout: 60
     inputs:
       - src/**/*.js
     tags: [build]
   - id: seed
     commands:
       - node -e "require('fs').appendFileSync('side-effect.txt', 'seed')"
+    timeout: 60
     tags: [build]
 `;
 
@@ -151,7 +154,7 @@ describe('replay with cache', () => {
     await resetInputs();
     const first = await runReplay();
     expect(first.ok).toBe(true);
-    expect(sideEffect()).resolves.toBe('installbuildseed');
+    await expect(sideEffect()).resolves.toBe('installbuildseed');
 
     const second = await runReplay();
     expect(second.ok).toBe(true);

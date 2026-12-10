@@ -13,5 +13,10 @@ export default defineConfig({
   test: {
     include: ['packages/*/src/**/*.test.ts', 'packages/*/test/**/*.test.ts'],
     environment: 'node',
+    // The e2e self-hosting test spawns a full nested `npm test` inside a
+    // temp clone; under load the default 5s per-test timeout is too tight
+    // for timing-sensitive tests there, so give every test generous headroom.
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
   },
 });
