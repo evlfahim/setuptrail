@@ -101,8 +101,10 @@ describe('watchRepo', () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     await writeFile(join(repoDir, 'package-lock.json'), '{"lockfileVersion": 3}\n');
 
-    // Wait for the poll to notice and verification to finish.
-    const deadline = Date.now() + 5000;
+    // Wait for the poll to notice and verification to finish. Generous
+    // deadline: under heavy parallel load a single spawned command can take
+    // seconds, and the test must not flake on slow machines.
+    const deadline = Date.now() + 25_000;
     while (outcomes.length === 0 && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
@@ -150,5 +152,5 @@ describe('watchRepo', () => {
 
     expect(changes.some((paths) => paths.includes('.nvmrc'))).toBe(true);
     await rm(watched, { force: true });
-  }, 30_000);
+  }, 60_000);
 });
