@@ -42,6 +42,7 @@ const REQUIRED_COMMANDS = [
   'npm run lint',
   'npm run typecheck',
   'npm run compile:vscode',
+  'npm run package:vscode',
   'npm run docs:check',
   'trail-record',
   'SETUPTRAIL_REPO',

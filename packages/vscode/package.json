@@ -59,13 +59,15 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "compile:vscode": "tsc -b packages/vscode"
+    "compile:vscode": "tsc -b packages/vscode",
+    "package:vscode": "node scripts/bundle.mjs"
   },
   "dependencies": {
     "@setuptrail/core": "0.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
-    "@types/vscode": "^1.90.0"
+    "@types/vscode": "^1.90.0",
+    "esbuild": "^0.21.5"
   }
 }

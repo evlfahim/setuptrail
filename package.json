@@ -12,6 +12,7 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "compile:vscode": "tsc -b packages/vscode",
+    "package:vscode": "npm run package:vscode -w @setuptrail/vscode",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",

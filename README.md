@@ -241,8 +241,11 @@ All business logic lives in `packages/core` (`@setuptrail/core`) as a pure libra
 To build and run the extension shell:
 
 ```bash
-npm run compile:vscode   # tsc -b packages/vscode → packages/vscode/dist/extension.js
+npm run compile:vscode    # tsc -b packages/vscode → packages/vscode/dist/extension.js (typecheck + declarations)
+npm run package:vscode    # esbuild bundles src/extension.ts + @setuptrail/core into a single CommonJS dist/extension.js
 ```
+
+`package:vscode` is the shipping path: esbuild inlines `@setuptrail/core` into one file and leaves `vscode` external (the host provides it at runtime), matching the extension manifest's `workspaceContains:trail.yaml` activation event. `packages/vscode/test/bundle.test.ts` smoke-tests the bundle: it builds it, injects a stub `vscode` module the way the VS Code host does, calls `activate()` against a workspace folder containing a `trail.yaml`, and asserts the tree view, terminal and all five commands register.
 
 Then open this repo (or any repo with a `trail.yaml`) in VS Code / VS Code Insiders and use the **SetupTrail** view in the Explorer sidebar.
 
@@ -265,7 +268,8 @@ npm test             # run the vitest suite across all packages (incl. e2e self-
 npm run build        # tsc -b across all packages
 npm run lint         # eslint (flat config)
 npm run typecheck    # tsc -b without emit
-npm run compile:vscode  # compile the VS Code extension shell
+npm run compile:vscode  # compile the VS Code extension shell (tsc)
+npm run package:vscode  # esbuild-bundle the extension (core inlined, vscode external)
 npm run docs:check   # validate this README (sections, commands, no truncation)
 ```
 
