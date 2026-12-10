@@ -1,30 +1,100 @@
 # SetupTrail
 
-A local-first, executable setup runbook: it captures every command it took to get a repo building, orders them into a replayable script, and re-verifies on a schedule — telling you the exact step and command that drifted, instead of "it doesn't build, ask Dave".
+Record every command it took to get a repo building, replay them in order, and re-verify on a schedule — telling you the exact step and command that drifted instead of "it doesn't build, ask Dave".
 
-Zero network calls, zero paid services, zero daemons: everything is files in your repo (`trail.yaml` + `.setuptrail/`).
+Local-first: zero network calls, zero paid services, zero daemons. Everything is files in your repo — `trail.yaml` plus a `.setuptrail/` directory.
 
-## Quick start
+## Screenshots
+
+No screenshots yet — `docs/screenshots/` is empty. The VS Code extension renders a TreeView of runbook steps with pass/fail/drift icons and pipes step output into a terminal; run `npm run package:vscode`, open this repo in VS Code, and use the **SetupTrail** view in the Explorer sidebar.
+
+## Why SetupTrail instead of the alternatives?
+
+| Alternative | What it misses | SetupTrail |
+| --- | --- | --- |
+| README / onboarding wiki | Prose, not executable — can't tell you it's stale | Every step is a runnable command with its own verify hook |
+| `make` / `just` task scripts | No ordering guarantees, no environment awareness, no drift story | Ordered runbook with fail-fast, timeouts and per-step verification |
+| devcontainer + docker-compose smoke tests | Heavy runtime, and they only prove the container works — not your machine | Plain shell steps on your own host, fingerprinted against a baseline |
+| CI-only build checks | Fail *after* the push; a red CI is a mystery until you reproduce it | `trail verify` runs locally as a pre-push hook or CI gate, naming the failing step |
+| Hand-written setup checklists | Silently rot; no way to know which line broke | Incremental replay + drift detection pinpoints the exact step and field that changed |
+| "Ask a teammate how they got it running" | Tribal knowledge, one person's head | The trail *is* the knowledge: recorded, ordered, replayable, self-testing |
+
+## Features
+
+- **trail.yaml runbook format** — ordered steps, each with `commands[]`, `verify[]`, required binaries, ports, timeout, tags and cache inputs.
+- **Capture mode** — the `trail-record` shell wrapper records every command you run (cwd, exit code, duration, output tail) into an append-only JSONL trail log at `.setuptrail/trail.jsonl`.
+- **Import / synthesize** — `trail import` turns the recorded log into an ordered, deduped, schema-valid `trail.yaml`, inferring verify hooks from exit codes.
+- **Replay engine** — runs steps in order, fail-fast, with per-step timeouts and `--from <step>`, `--only <tag>`, `--dry-run` selection.
+- **Per-step verification hooks** — a step is only green if its own `verify` commands exit 0; no silently broken steps.
+- **Environment fingerprint** — node/package-manager versions, lockfile hash, git SHA, OS/arch, required binaries, listening ports, snapshotted to `.setuptrail/env.json`.
+- **Drift detection** — diffs the current fingerprint against the recorded baseline and names the exact step id plus the changed field (version bump, lockfile change, port taken, missing binary).
+- **Failure classifier with fix hints** — `EADDRINUSE` → free the port; `ENOENT` → install the binary; version mismatch → pin with nvm/volta; lockfile change → re-run install; offline → check connectivity.
+- **Incremental replay** — steps whose command hash + input files are unchanged are skipped; `--force` re-runs everything.
+- **Scheduled re-verification** — `trail verify --schedule` emits a cron line or launchd plist; `trail watch` re-runs on lockfile/config changes without a daemon.
+- **Dual output** — human markdown report plus stable machine-readable JSON, exit code 0/1, so it works as a pre-push hook or CI gate.
+- **Self-hosting** — this repo ships its own `trail.yaml` (install → build → test → lint), and the e2e suite replays it inside a clean clone.
+
+## Install and run (Quick start)
+
+Requires Node 20+. This is an npm-workspaces monorepo; there is no published package yet.
 
 ```bash
-npm install          # install all workspaces (Node 20+)
-npm run build        # compile core, cli and vscode with tsc
+git clone <this repo> && cd setuptrail
+npm install          # install all workspaces
+npm run build        # compile core, cli and vscode
 
-# 1. record the commands that got the repo building:
+# 1. record the commands that got your repo building:
 packages/cli/dist/trail-record --step install -- npm ci
 packages/cli/dist/trail-record --step build -- npm run build
 
-# 2. snapshot the environment as the drift baseline:
-node -e "import('@setuptrail/core').then(c => c.fingerprint({ repoDir: process.cwd() }))"
+# 2. turn the recorded log into a replayable runbook:
+node packages/cli/dist/index.js import --repo .
+
+# 3. snapshot the environment as the drift baseline:
 node -e "import('@setuptrail/core').then(c => c.recordBaseline(process.cwd()))"
 
-# 3. replay the runbook:
+# 4. replay and verify:
 node packages/cli/dist/index.js replay
+node packages/cli/dist/index.js verify            # markdown report
+node packages/cli/dist/index.js verify --json     # machine-readable, exit 0/1
 
-# 4. verify (replay + drift diff) and schedule it:
-node packages/cli/dist/index.js verify
+# 5. schedule it (prints a crontab line or launchd plist):
 node packages/cli/dist/index.js verify --schedule cron
+node packages/cli/dist/index.js verify --schedule launchd
+
+# or re-verify interactively whenever a lockfile/config changes:
+node packages/cli/dist/index.js watch --repo .
 ```
+
+The full trail.yaml format, capture-mode options, synthesis rules, replay flags, drift mapping and the report shape are documented in the sections below.
+
+## Tests
+
+```bash
+npm test             # vitest suite across all packages (177 tests, incl. e2e)
+npm run lint         # eslint (flat config)
+npm run typecheck    # tsc -b without emit
+npm run build        # tsc -b across all packages
+npm run docs:check   # validate this README (sections, commands, no truncation)
+```
+
+The suite includes an e2e test that clones this repo into a temp folder and replays its self-hosted `trail.yaml` end-to-end (`npm ci` → build → test → lint), proving the runbook is real. A GitHub Actions workflow (`.github/workflows/trail.yml`) replays the same trail on every push and PR and uploads the JSON verify report as the `trail-verify-report` artifact.
+
+## Becoming a plugin (Wrapping the core: VS Code plugin and other UIs)
+
+All business logic lives in `packages/core` (`@setuptrail/core`) as a pure library with **zero `vscode` imports**. It exposes `loadRunbook()`, `replay()` / `replayRepo()`, `fingerprint()`, `detectDrift()`, `verifyRepo()`, `scheduleEntry()`, `watchRepo()`, `renderReport()` and the `ReplayEmitter` event bus (`stepStart` / `stepOutput` / `stepResult`). Any UI is a thin subscriber:
+
+- **packages/cli** — a thin commander wrapper over that API (`trail replay`, `trail verify`, `trail watch`, `trail import`).
+- **packages/vscode** — the only package that imports `vscode`. It subscribes to the core events, renders a TreeView of steps with pass/fail/drift icons (`TrailTreeProvider`), registers `setuptrail.runStep`, `setuptrail.replayFromHere`, `setuptrail.refresh`, `setuptrail.checkDrift` and `setuptrail.classifyLastFailure`, and pipes step output into a VS Code Terminal. It activates on `workspaceContains:trail.yaml`.
+
+```bash
+npm run compile:vscode    # tsc -b packages/vscode → packages/vscode/dist/extension.js
+npm run package:vscode    # esbuild bundles extension + core into one CommonJS file (vscode stays external)
+```
+
+`package:vscode` is the shipping path: esbuild inlines `@setuptrail/core` into a single file and leaves `vscode` external (the host provides it at runtime). `packages/vscode/test/bundle.test.ts` smoke-tests the bundle: it builds it, injects a stub `vscode` module the way the VS Code host does, calls `activate()` against a workspace folder containing a `trail.yaml`, and asserts the tree view, terminal and all five commands register.
+
+To wrap the core in another UI — a JetBrains plugin, a web dashboard, a GitHub Action — depend on `@setuptrail/core`, call `loadRunbook()` + `replay()` with your own `ReplayEmitter` listeners, and render `renderReport()` output. No business logic needs to be duplicated.
 
 ## The runbook: trail.yaml
 
@@ -230,26 +300,6 @@ When a step fails, the classifier (`packages/core/src/classify.ts`) inspects the
 | `unknown` | nothing matched | raw error summary |
 
 Use `classifyStepResult(result)`, `classifyReplayResult(result)`, or `classifyTrailEntry(entry)` to get a `ClassifiedFailure` with `kind` and `hint` (summary + suggested commands). The VS Code command `setuptrail.classifyLastFailure` surfaces the same hint for the most recent failed step.
-
-## Wrapping the core: VS Code plugin and other UIs
-
-All business logic lives in `packages/core` (`@setuptrail/core`) as a pure library with zero `vscode` imports. It exposes `loadRunbook()`, `replay()` / `replayRepo()`, `fingerprint()`, `detectDrift()`, `verifyRepo()`, `scheduleEntry()`, `watchRepo()`, `renderReport()` and the `ReplayEmitter` event bus (`stepStart` / `stepOutput` / `stepResult`). Any UI is a thin subscriber:
-
-- **packages/cli** — a thin commander wrapper over that API (`trail replay`, `trail verify`, `trail watch`).
-- **packages/vscode** — the only package that imports `vscode`. It subscribes to the core events, renders a TreeView of steps with pass/fail/drift icons (`TrailTreeProvider`), registers `setuptrail.runStep`, `setuptrail.replayFromHere`, `setuptrail.refresh`, `setuptrail.checkDrift` and `setuptrail.classifyLastFailure`, and pipes step output into a VS Code Terminal. It activates on `workspaceContains:trail.yaml`.
-
-To build and run the extension shell:
-
-```bash
-npm run compile:vscode    # tsc -b packages/vscode → packages/vscode/dist/extension.js (typecheck + declarations)
-npm run package:vscode    # esbuild bundles src/extension.ts + @setuptrail/core into a single CommonJS dist/extension.js
-```
-
-`package:vscode` is the shipping path: esbuild inlines `@setuptrail/core` into one file and leaves `vscode` external (the host provides it at runtime), matching the extension manifest's `workspaceContains:trail.yaml` activation event. `packages/vscode/test/bundle.test.ts` smoke-tests the bundle: it builds it, injects a stub `vscode` module the way the VS Code host does, calls `activate()` against a workspace folder containing a `trail.yaml`, and asserts the tree view, terminal and all five commands register.
-
-Then open this repo (or any repo with a `trail.yaml`) in VS Code / VS Code Insiders and use the **SetupTrail** view in the Explorer sidebar.
-
-To wrap the core in another UI — a JetBrains plugin, a web dashboard, a GitHub Action — depend on `@setuptrail/core`, call `loadRunbook()` + `replay()` with your own `ReplayEmitter` listeners, and render `renderReport()` output. No business logic needs to be duplicated.
 
 ## The core API
 
