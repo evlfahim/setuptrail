@@ -8,6 +8,11 @@ export default defineConfig({
       '@setuptrail/core': fileURLToPath(
         new URL('./packages/core/src/index.ts', import.meta.url),
       ),
+      // The `vscode` module only exists inside a VS Code host; stub it so
+      // extension tests can import the pure parts of the extension.
+      vscode: fileURLToPath(
+        new URL('./packages/vscode/test/vscode-stub.ts', import.meta.url),
+      ),
     },
   },
   test: {

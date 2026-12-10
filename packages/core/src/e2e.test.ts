@@ -70,7 +70,8 @@ beforeAll(async () => {
   // 3. Stop the nested `npm test` (run by the replay's `test` step) from
   //    recursing: overwrite the clone's vitest config with one that excludes
   //    this e2e test. The root config keeps e2e.test.ts included, so
-  //    `npm test -- e2e` still runs it here.
+  //    `npm test -- e2e` still runs it here. The clone also needs the
+  //    `vscode` stub alias so the extension tests can import the shell.
   await writeFile(
     join(target, 'vitest.config.ts'),
     `import { defineConfig } from 'vitest/config';\n` +
@@ -80,6 +81,9 @@ beforeAll(async () => {
       `    alias: {\n` +
       `      '@setuptrail/core': fileURLToPath(\n` +
       `        new URL('./packages/core/src/index.ts', import.meta.url),\n` +
+      `      ),\n` +
+      `      vscode: fileURLToPath(\n` +
+      `        new URL('./packages/vscode/test/vscode-stub.ts', import.meta.url),\n` +
       `      ),\n` +
       `    },\n` +
       `  },\n` +

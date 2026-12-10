@@ -11,8 +11,55 @@
   },
   "categories": ["Other"],
   "activationEvents": ["workspaceContains:trail.yaml"],
+  "contributes": {
+    "commands": [
+      {
+        "command": "setuptrail.runStep",
+        "title": "SetupTrail: Run Step"
+      },
+      {
+        "command": "setuptrail.replayFromHere",
+        "title": "SetupTrail: Replay from Here"
+      },
+      {
+        "command": "setuptrail.refresh",
+        "title": "SetupTrail: Refresh Steps"
+      },
+      {
+        "command": "setuptrail.checkDrift",
+        "title": "SetupTrail: Check Drift"
+      },
+      {
+        "command": "setuptrail.classifyLastFailure",
+        "title": "SetupTrail: Classify Last Failure"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "setuptrail.steps",
+          "name": "SetupTrail"
+        }
+      ]
+    },
+    "menus": {
+      "view/item/context": [
+        {
+          "command": "setuptrail.runStep",
+          "when": "viewItem == step",
+          "group": "setuptrail@1"
+        },
+        {
+          "command": "setuptrail.replayFromHere",
+          "when": "viewItem == step",
+          "group": "setuptrail@2"
+        }
+      ]
+    }
+  },
   "scripts": {
-    "build": "tsc -b"
+    "build": "tsc -b",
+    "compile:vscode": "tsc -b packages/vscode"
   },
   "dependencies": {
     "@setuptrail/core": "0.1.0"
