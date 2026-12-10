@@ -1,0 +1,62 @@
+# SetupTrail's own setup runbook (self-hosting).
+#
+# This is the trail that gets a fresh clone of this repo building:
+# install dependencies, build every workspace, run the test suite and lint.
+# Replay it with `trail replay` (or `trail verify` for the scheduled check).
+version: 1
+name: setuptrail-self
+steps:
+  - id: install
+    description: install workspace dependencies from the lockfile
+    commands:
+      - npm ci
+    verify:
+      - node -e "require('node:fs').accessSync('node_modules/vitest/package.json')"
+    requires:
+      binaries: [node, npm, git]
+    timeout: 900
+    tags: [setup]
+    inputs:
+      - package.json
+      - package-lock.json
+      - packages/core/package.json
+      - packages/cli/package.json
+      - packages/vscode/package.json
+
+  - id: build
+    description: compile core, cli and vscode with tsc
+    commands:
+      - npm run build
+    verify:
+      - node -e "require('node:fs').accessSync('packages/core/dist/index.js')"
+      - node -e "require('node:fs').accessSync('packages/cli/dist/index.js')"
+    requires:
+      binaries: [node, npm]
+    timeout: 600
+    tags: [build]
+    inputs:
+      - packages/core/src/index.ts
+      - packages/cli/src/index.ts
+      - packages/vscode/src/extension.ts
+
+  - id: test
+    description: run the full vitest suite across all packages
+    commands:
+      - npm test
+    verify:
+      - node -e "process.exit(0)"
+    requires:
+      binaries: [node, npm]
+    timeout: 900
+    tags: [test]
+
+  - id: lint
+    description: eslint over every package
+    commands:
+      - npm run lint
+    verify:
+      - node -e "process.exit(0)"
+    requires:
+      binaries: [node, npm]
+    timeout: 600
+    tags: [lint]

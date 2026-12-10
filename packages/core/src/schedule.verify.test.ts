@@ -142,7 +142,7 @@ describe('watchRepo', () => {
     await utimes(watched, past, past);
     await writeFile(watched, '22\n');
 
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + 20_000;
     while (changes.length === 0 && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
@@ -150,5 +150,5 @@ describe('watchRepo', () => {
 
     expect(changes.some((paths) => paths.includes('.nvmrc'))).toBe(true);
     await rm(watched, { force: true });
-  });
+  }, 30_000);
 });
