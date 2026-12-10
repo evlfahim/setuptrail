@@ -1,0 +1,53 @@
+# Replay SetupTrail's self-hosted runbook (trail.yaml) on every push and PR.
+#
+# The workflow is the runbook itself: it installs dependencies, builds every
+# workspace, runs the test suite and lints — exactly the steps declared in
+# trail.yaml — and uploads the machine-readable verify report as an artifact.
+#
+# Note: drift checking is off in CI. The recorded baseline (.setuptrail/env.baseline.json)
+# captures a developer machine's node version, lockfile hash and git SHA, which
+# never matches a fresh runner; the replay itself is the meaningful CI gate.
+name: trail
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  replay:
+    name: replay trail.yaml
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies (trail step install)
+        run: npm ci
+
+      - name: Build all workspaces (trail step build)
+        run: npm run build
+
+      - name: Run the test suite (trail step test)
+        run: npm test
+
+      - name: Lint every package (trail step lint)
+        run: npm run lint
+
+      - name: Verify via the trail CLI (replay + report)
+        run: node packages/cli/dist/index.js verify --json | tee trail-verify.json
+
+      - name: Upload the verify report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trail-verify-report
+          path: trail-verify.json
+          if-no-files-found: ignore

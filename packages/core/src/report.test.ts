@@ -182,7 +182,7 @@ describe('renderMarkdown', () => {
       .replace(/"startedAt"|"finishedAt"/g, '')
       .replace(/^(- \*\*(?:Started|Finished):\*\*).*$/gm, '$1 <timestamp>')
       .replace(/^(- \*\*Duration:\*\*).*$/gm, '$1 <duration>')
-      .replace(/\| \d+ms \|$/gm, '| <duration> |')
+      .replace(/\| \d+(?:\.\d+)?(?:ms|s) \|$/gm, '| <duration> |')
       .replace(/\*\*Duration:\*\* \d+(?:\.\d+)?(?:ms|s)/g, '**Duration:** <duration>');
     expect(normalized).toMatchInlineSnapshot(`
       "# SetupTrail report

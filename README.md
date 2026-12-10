@@ -251,6 +251,92 @@ Then open this repo (or any repo with a `trail.yaml`) in VS Code / VS Code Insid
 
 To wrap the core in another UI — a JetBrains plugin, a web dashboard, a GitHub Action — depend on `@setuptrail/core`, call `loadRunbook()` + `replay()` with your own `ReplayEmitter` listeners, and render `renderReport()` output. No business logic needs to be duplicated.
 
+## The core API
+
+`@setuptrail/core` is the single source of business logic: a pure library with zero `vscode` imports, so any UI (CLI, VS Code, web dashboard, GitHub Action) is a thin subscriber. Everything below is exported from the package root (`import { … } from '@setuptrail/core'`).
+
+### Runbook schema and loading
+
+| Export | Purpose |
+| --- | --- |
+| `RunbookSchema`, `StepSchema`, `RequiresSchema` | zod schemas for `trail.yaml` (steps, commands, verify, requires, timeout, tags, inputs) |
+| `parseRunbook(data)` / `safeParseRunbook(data)` | validate an already-parsed object; throws / returns a `SafeParseResult` |
+| `parseRunbookText(text)` | parse YAML text and validate it in one call |
+| `resolveRunbookPath(repoDir)` | the absolute path `loadRunbook` would read |
+| `loadRunbook(repoDir)` / `safeLoadRunbook(repoDir)` | resolve `trail.yaml` under a repo dir and return the ordered `Runbook`; throws `RunbookLoadError` with codes `NOT_FOUND`, `YAML_PARSE_ERROR`, `SCHEMA_ERROR`, `DUPLICATE_STEP_ID` |
+| `RUNBOOK_FILENAME` | the `'trail.yaml'` constant |
+
+Types: `Runbook`, `Step`, `Requires`.
+
+### Capture store (JSONL trail log)
+
+| Export | Purpose |
+| --- | --- |
+| `appendTrailEntry({ repoDir, entry })` | append one JSONL line to `.setuptrail/trail.jsonl` |
+| `readTrailEntries(repoDir)` | read the log back (`[]` when absent); malformed lines raise `TrailLogError` with a 1-based `lineNumber` |
+| `clearTrailLog(repoDir)` | delete the log |
+| `trailLogPath(repoDir)`, `TRAIL_DIR`, `TRAIL_LOG_FILENAME` | path helpers and constants |
+| `tailOutput(text, lines, maxChars)` | the tail-truncation helper the `trail-record` wrapper uses |
+| `DEFAULT_TAIL_LINES`, `DEFAULT_MAX_TAIL_CHARS` | the wrapper's default tail limits |
+
+Types: `TrailEntry`, `AppendTrailEntryOptions`.
+
+### Fingerprint, baseline and drift
+
+| Export | Purpose |
+| --- | --- |
+| `fingerprint({ repoDir, binaries })` | snapshot node/pm versions, lockfile hash, git SHA, OS/arch, binary versions, listening ports to `.setuptrail/env.json` |
+| `writeFingerprint` / `readFingerprint` | read/write the snapshot |
+| `envPath(repoDir)`, `ENV_FILENAME`, `LOCKFILE_CANDIDATES` | path helper and constants |
+| `recordBaseline(repoDir)` | copy the snapshot to `.setuptrail/env.baseline.json` |
+| `readBaseline(repoDir)` | read the baseline (null when none recorded) |
+| `baselinePath(repoDir)`, `BASELINE_FILENAME` | baseline path helper and constant |
+| `detectDrift({ runbook, baseline, current })` | diff fingerprints and map each change to the affected step ids |
+| `diffFingerprints(baseline, current)` / `affectedStepIds(...)` | the raw diff and step mapping underneath `detectDrift` |
+| `detectPackageManager`, `detectLockfile`, `detectGit`, `probeBinaries`, `scanListeningPorts` | the host probes; `defaultHostAdapter` is the real one, and `HostAdapter` lets tests stub the host |
+| `parseProcNetTcp`, `parseLsofListen`, `parseNetstatListen` | the port-scanning parsers behind `scanListeningPorts` |
+| `FingerprintError`, `DriftError` | typed errors raised by the fingerprinter and drift module |
+
+Types: `EnvironmentFingerprint`, `FingerprintOptions`, `HostAdapter`, `BinaryStatus`, `ListeningPort`, `DriftKind`, `DriftChange`, `DriftFinding`, `DriftReport`, `DetectDriftOptions`.
+
+### Replay engine
+
+| Export | Purpose |
+| --- | --- |
+| `replay({ repoDir, runbook, … })` | run steps in order, fail-fast, per-step timeouts, verify hooks; options `from`, `only`, `dryRun`, `cache`, `force`, `record`, `emitter`, `env`, `shell` |
+| `replayRepo({ repoDir, … })` | load `trail.yaml` for you, then `replay()` |
+| `ReplayEmitter` | event bus: `stepStart`, `stepOutput`, `stepResult` |
+| `selectStepIds(runbook, options)` | the `--from` / `--only` filtering logic |
+| `ReplayError` | typed error raised by the replay engine |
+
+Types: `CommandResult`, `CommandPhase`, `StepResult`, `ReplayResult`, `ReplayOptions`, `StepStatus`, `SkipReason`, `StepStartEvent`, `StepOutputEvent`, `StepResultEvent`.
+
+### Incremental cache
+
+`cachePath`, `readCache`, `writeCache`, `clearCache`, `computeStepKey`, `checkCache`, `recordCacheHit`, `invalidateCacheStep`, `expandGlob` — the `.setuptrail/cache.json` store keyed on command hash + input-file hashes; `CACHE_FILENAME` and `CACHE_VERSION` are the path and format-version constants. Types: `CacheEntry`, `CacheFile`, `CacheDecision`, `StepKeyOptions`.
+
+### Classification, reports, scheduling
+
+| Export | Purpose |
+| --- | --- |
+| `classifyFailure`, `classifyCommandResult`, `classifyStepResult`, `classifyReplayResult`, `classifyTrailEntry` | attach a `ClassifiedFailure` (`kind` + `hint`) to recorded output |
+| `extractPort`, `extractMissingBinary`, `extractRequiredVersion`, `extractHost` | the output-scraping helpers the classifier is built from |
+| `portInUseHint`, `missingBinaryHint`, `versionMismatchHint`, `lockfileChangeHint`, `networkOfflineHint`, `timeoutHint` | the individual fix-hint builders |
+| `buildReport` / `renderMarkdown` / `renderJson` / `renderReport` | the dual-format report renderer (`renderReport` returns both) |
+| `formatDuration(ms)` | the human duration formatter used in reports |
+| `verifyRepo({ repoDir, runbook })` | one verification pass: replay + drift diff + report; `ok` gates CI |
+| `scheduleEntry({ scheduler, trailPath, repoDir })` | emit a cron line or launchd plist |
+| `watchRepo({ repoDir, runbook, pollMs })` | polling watcher handle (`emitter` fires `change` / `verify`; `stop()` ends it) |
+| `requiredBinaries(runbook)` | deduplicated binaries the runbook needs |
+| `DEFAULT_WATCH_FILES` | the lockfile/config paths `watchRepo` polls by default |
+| `CORE_VERSION`, `coreBanner()` | package version and the smoke-check banner string |
+
+Types: `FailureKind`, `FixHint`, `ClassifyInput`, `ClassifiedFailure`, `TrailReport`, `ReportStepSummary`, `ReportFailure`, `ReportDrift`, `BuildReportOptions`, `RenderedReport`, `VerifyOptions`, `VerifyOutcome`, `Scheduler`, `ScheduleOptions`, `ScheduleEntry`, `WatchOptions`, `WatchHandle`.
+
+### Synthesis (import)
+
+`synthesizeRunbook(entries, options)`, `synthesizeTrailYaml(entries, options)`, `renderRunbookYaml(runbook)`, `inferVerifyCommand`, `stepIdFromCommand` — turn a recorded JSONL log into an ordered, schema-valid `trail.yaml`. Types: `SynthesizeOptions`, `SynthesizeResult`.
+
 ## Project layout
 
 npm workspaces on Node 20+, TypeScript, vitest, eslint:
@@ -259,6 +345,7 @@ npm workspaces on Node 20+, TypeScript, vitest, eslint:
 - `packages/cli` — thin commander wrapper (`trail`) over the core API, plus the `trail-record` capture wrapper.
 - `packages/vscode` — the VS Code extension shell (TreeView, commands, terminal piping).
 - `scripts/docs-check.mjs` — the `docs:check` script that validates this README.
+- `.github/workflows/trail.yml` — GitHub Actions workflow that replays this repo's self-hosted `trail.yaml` (install → build → test → lint) on every push and PR and uploads the JSON verify report.
 
 ## Development
 
@@ -272,5 +359,11 @@ npm run compile:vscode  # compile the VS Code extension shell (tsc)
 npm run package:vscode  # esbuild-bundle the extension (core inlined, vscode external)
 npm run docs:check   # validate this README (sections, commands, no truncation)
 ```
+
+## CI: replaying the trail with GitHub Actions
+
+`.github/workflows/trail.yml` runs the self-hosted runbook on every push to `main` and on every pull request: it checks out the repo, sets up Node 20 with the npm cache, then executes the same four steps `trail.yaml` declares — `npm ci`, `npm run build`, `npm test`, `npm run lint` — and finally runs `node packages/cli/dist/index.js verify --json`, uploading the machine-readable report as the `trail-verify-report` artifact.
+
+Drift checking is intentionally off in CI: the recorded baseline (`.setuptrail/env.baseline.json`) captures a developer machine's node version, lockfile hash and git SHA, which never matches a fresh runner — the replay itself is the meaningful CI gate. Locally, `trail verify` still diffs against the baseline and reports drift.
 
 See `SENTRY-PLAN.md` for the full build plan and `SENTRY-LOG.md` for the build log.

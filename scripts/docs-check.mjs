@@ -30,8 +30,10 @@ const REQUIRED_SECTIONS = [
   'Reading the drift report',
   'Failure classification and fix hints',
   'Wrapping the core: VS Code plugin and other UIs',
+  'The core API',
   'Project layout',
   'Development',
+  'CI: replaying the trail with GitHub Actions',
 ];
 
 /** Required command / flag strings that must appear verbatim. */
@@ -80,6 +82,8 @@ const REQUIRED_COMMANDS = [
   'setuptrail.replayFromHere',
   'setuptrail.checkDrift',
   'setuptrail.classifyLastFailure',
+  '.github/workflows/trail.yml',
+  'trail-verify-report',
 ];
 
 /** Placeholder markers that must never appear. */
