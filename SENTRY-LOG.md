@@ -32,3 +32,42 @@
 - 2026-12-10 10:38 Tester: ran out of tool rounds. Hand-off:
 - 2026-12-10 10:38 Reviewer: 6/10. A well-structured, test-covered monorepo whose plan and README read convincingly, but nothing was actually verified by the tester and the headline promise — turning a recorded JSONL trail into an ordered, replayable trail.yaml — has no visible command, so it isn't yet clearly better than a good Make
 - 2026-12-10 Step 18 done: Step 18 complete. Added `trail import` (alias `trail synthesize`) converting .setuptrail/trail.jsonl into an ordered trail.yaml. Core: packages/core/src/synthesize.ts with synthesizeRunbook (group by recorded stepId or first command word, dedupe commands keeping first order, infer verify hooks from exit code + check-like command shape or recorded phase:'verify', skip failed entries, verifyAll option), renderRunbookYaml (deterministic, schema-valid, round-trips through parseRunbookText) and synthesizeTrailYaml; all exported from @setuptrail/core. CLI: `trail import --repo/--out/--name/--verify-all/--stdout` writes or prints the runbook with a summary line. Tests: 14 core tests including a recorded fixture written through the real capture store and read back via readTrailEntries, plus CLI flag tests. README gained an "Importing a recorded trail" section; docs-check updated (12 sections, 43 strings). Verified: full `npm test` 172/172 green, lint/typecheck/build/docs:check clean, and a manual end-to-end run of the built CLI (recorded JSONL → trail.yaml). Committed as b01730a.
+- 2026-12-10 10:52 Step 18 done: Step 18 complete. Added `trail import`/`trail synthesize` that converts .setuptrail/trail.jsonl into an ordered trail.yaml: - **Core** (`packages/core/src/synthesize.ts`, exported from `@setuptrail/core`): `synthesizeRunbook()` groups entries by recorded `stepId` (or first command word when untagged), dedupes repeated commands within a step keeping first order, infers `verify` hooks from exit code + check-like command shape (test/lint/build/check/verify/typecheck) or recorded `phase: 'verify'`, skips failed entries, and supports `verifyAll`; plus `renderRunbookYaml()` (deterministic, schema-valid, round-trips through `parseRunbookText`) and `synthesizeTrailYaml()`. - **CLI**: `trail import` (alias `synthesize`) with `--repo`, `--out`, `--name`, `--verify-all`, `--stdout`; writes/prints the runbook with a summary of steps, dropped duplicates and skipped failures. - **Tests**: 14 core tests including a realistic recorded fixture written through the real capture store and read back via `readTrailEntries`, asserting grouping order, dedupe count, failed-entry skipping, verify inference, tag merging, and YAML round-trip; plus CLI command/flag tests. - **Docs**: README gained an "Importing a recorded trail (import / synthesize)" section; `docs:check` updated (12 sections, 43 required strings). Verified: full `npm test` 172/172 green (incl. e2e), `npm run lint`, `npm run typecheck`, `npm run build`, `npm run docs:check` all clean, and a manual end-to-end run of the buil
+- 2026-12-10 11:05 Step 19 done: Step 19 complete. Actually ran the full verification chain and pasted the real output below. **`npm test`** (exit 0): 17 test files, 172/172 tests passed — `Test Files 17 passed (17)`, `Tests 172 passed (172)`, `Duration 183.21s` (includes the e2e clean-clone replay, 137.7s). **`npm run lint`** (exit 0): `> eslint .` — no errors, no warnings. **`npm run typecheck`** (exit 0): `> tsc -b packages/core packages/cli packages/vscode` — clean. **`npm run build`** (exit 0): `@setuptrail/core` tsc -b clean; `@setuptrail/cli` tsc -b + `[copy-assets] copied 2 asset(s) into dist/`; `@setuptrail/vscode` tsc -b clean. **E2E clean-clone replay** (`npm test -- e2e`, exit 0): `packages/core/src/e2e.test.ts (8 tests) 119993ms` — `Test Files 1 passed (1)`, `Tests 8 passed (8)`, `Duration 173.30s`. Raw tails:
+```
+$ npm test
+ ✓ packages/core/src/e2e.test.ts (8 tests) 137686ms
+ Test Files  17 passed (17)
+      Tests  172 passed (172)
+   Start at  06:52:43
+   Duration  183.21s (transform 41.94s, setup 0ms, collect 179.29s, tests 169.93s, environment 18ms, prepare 121.15s)
+
+$ npm run lint
+> setuptrail@0.1.0 lint
+> eslint .
+(exit 0, no output)
+
+$ npm run typecheck
+> setuptrail@0.1.0 typecheck
+> tsc -b packages/core packages/cli packages/vscode
+(exit 0, no output)
+
+$ npm run build
+> npm run build --workspaces --if-present
+> @setuptrail/core@0.1.0 build
+> tsc -b
+> @setuptrail/cli@0.1.0 build
+> tsc -b && node scripts/copy-assets.mjs
+[copy-assets] copied 2 asset(s) into dist/
+> @setuptrail/vscode@0.1.0 build
+> tsc -b
+(exit 0)
+
+$ npm test -- e2e
+> vitest run e2e
+ ✓ packages/core/src/e2e.test.ts (8 tests) 119993ms
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+   Start at  06:57:41
+   Duration  173.30s (transform 6.55s, setup 0ms, collect 14.41s, tests 119.99s, environment 0ms, prepare 23.38s)
+```
