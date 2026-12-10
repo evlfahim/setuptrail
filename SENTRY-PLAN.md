@@ -53,4 +53,4 @@ Core logic lives in packages/core as a pure library with zero `vscode` imports: 
 - [x] 18. Add `trail import`/`trail synthesize` that converts .setuptrail/trail.jsonl into an ordered trail.yaml (dedupe, group by --step, infer verify from exit code) and test it against a recorded fixture.
 - [x] 19. Actually run `npm test && npm run lint && npm run typecheck && npm run build` and paste the real output into SENTRY-LOG.md, including the e2e clean-clone replay.
 - [x] 20. Ship the esbuild packaging path for packages/vscode promised in the plan (or correct the README, which says tsc) and add a smoke test that the bundled extension activates on workspaceDetect of trail.yaml.
-- [ ] 21. Add a GitHub Actions workflow that replays the self-hosted trail.yaml, gitignore the committed tsconfig.tsbuildinfo files, and finish the truncated README section on the core API.
+- [x] 21. Add a GitHub Actions workflow that replays the self-hosted trail.yaml, gitignore the committed tsconfig.tsbuildinfo files, and finish the truncated README section on the core API.
