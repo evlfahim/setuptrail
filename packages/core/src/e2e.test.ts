@@ -11,7 +11,6 @@
  * the temp clone is removed afterwards.
  */
 
-import { execFileSync } from 'node:child_process';
 import {
   access,
   cp,
@@ -68,7 +67,34 @@ beforeAll(async () => {
     },
   });
 
-  // 3. Replay the self-hosted runbook against the clean clone.
+  // 3. Stop the nested `npm test` (run by the replay's `test` step) from
+  //    recursing: overwrite the clone's vitest config with one that excludes
+  //    this e2e test. The root config keeps e2e.test.ts included, so
+  //    `npm test -- e2e` still runs it here.
+  await writeFile(
+    join(target, 'vitest.config.ts'),
+    `import { defineConfig } from 'vitest/config';\n` +
+      `import { fileURLToPath } from 'node:url';\n\n` +
+      `export default defineConfig({\n` +
+      `  resolve: {\n` +
+      `    alias: {\n` +
+      `      '@setuptrail/core': fileURLToPath(\n` +
+      `        new URL('./packages/core/src/index.ts', import.meta.url),\n` +
+      `      ),\n` +
+      `    },\n` +
+      `  },\n` +
+      `  test: {\n` +
+      `    include: ['packages/*/src/**/*.test.ts', 'packages/*/test/**/*.test.ts'],\n` +
+      `    exclude: ['**/node_modules/**', '**/dist/**', '**/e2e.test.ts'],\n` +
+      `    environment: 'node',\n` +
+      `    testTimeout: 30_000,\n` +
+      `    hookTimeout: 60_000,\n` +
+      `  },\n` +
+      `});\n`,
+    'utf8',
+  );
+
+  // 4. Replay the self-hosted runbook against the clean clone.
   replayResult = await replay({
     repoDir: target,
     runbook,
